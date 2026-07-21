@@ -41,7 +41,7 @@ float et = 0;
 //==================================================
 
 const float ET_OFFSET = 0.0;
-const float BT_OFFSET = -41.0;
+const float BT_OFFSET = -0.0;
 
 //==================================================
 // ARTISAN VARIABLES
@@ -60,6 +60,9 @@ int mFan = 1;
 //==================================================
 
 bool heaterState = false;
+
+bool etFault=false;
+bool btFault=false;
 
 //==================================================
 
@@ -90,6 +93,12 @@ void Command_READ()
 
 void HeaterLogic()
 {
+  if(etFault || btFault)
+  {
+    heaterState=false;
+    return;
+  }
+
   // Heater OFF nếu Heat Slider = 0
 
   if (mHeatTarget <= 0)
@@ -117,6 +126,48 @@ void HeaterLogic()
   {
     if (et >= (mHeatTarget + 1))
       heaterState = false;
+  }
+}
+
+
+//==================================================
+
+void checkFaults()
+{
+  uint8_t f;
+
+  etFault = false;
+  f = ET.readFault();
+  if(f)
+  {
+    etFault = true;
+    Serial.print("ET Fault: ");
+    if(f & MAX31856_FAULT_CJRANGE) Serial.print("CJ_RANGE ");
+    if(f & MAX31856_FAULT_TCRANGE) Serial.print("TC_RANGE ");
+    if(f & MAX31856_FAULT_CJHIGH)  Serial.print("CJ_HIGH ");
+    if(f & MAX31856_FAULT_CJLOW)   Serial.print("CJ_LOW ");
+    if(f & MAX31856_FAULT_TCHIGH)  Serial.print("TC_HIGH ");
+    if(f & MAX31856_FAULT_TCLOW)   Serial.print("TC_LOW ");
+    if(f & MAX31856_FAULT_OVUV)    Serial.print("OVUV ");
+    if(f & MAX31856_FAULT_OPEN)    Serial.print("OPEN ");
+    Serial.println();
+  }
+
+  btFault = false;
+  f = BT.readFault();
+  if(f)
+  {
+    btFault = true;
+    Serial.print("BT Fault: ");
+    if(f & MAX31856_FAULT_CJRANGE) Serial.print("CJ_RANGE ");
+    if(f & MAX31856_FAULT_TCRANGE) Serial.print("TC_RANGE ");
+    if(f & MAX31856_FAULT_CJHIGH)  Serial.print("CJ_HIGH ");
+    if(f & MAX31856_FAULT_CJLOW)   Serial.print("CJ_LOW ");
+    if(f & MAX31856_FAULT_TCHIGH)  Serial.print("TC_HIGH ");
+    if(f & MAX31856_FAULT_TCLOW)   Serial.print("TC_LOW ");
+    if(f & MAX31856_FAULT_OVUV)    Serial.print("OVUV ");
+    if(f & MAX31856_FAULT_OPEN)    Serial.print("OPEN ");
+    Serial.println();
   }
 }
 
@@ -217,6 +268,12 @@ void setup()
 
   BT.setThermocoupleType(MAX31856_TCTYPE_K);
   ET.setThermocoupleType(MAX31856_TCTYPE_K);
+
+  BT.setNoiseFilter(MAX31856_NOISE_FILTER_50HZ);
+  ET.setNoiseFilter(MAX31856_NOISE_FILTER_50HZ);
+
+  BT.setConversionMode(MAX31856_CONTINUOUS);
+  ET.setConversionMode(MAX31856_CONTINUOUS);
 }
 
 //==================================================
@@ -231,6 +288,8 @@ void loop()
 
     bt = readTemp(BT) + BT_OFFSET;
     et = readTemp(ET) + ET_OFFSET;
+
+    checkFaults();
   }
 
   // Artisan
@@ -250,3 +309,4 @@ void loop()
   digitalWrite(LED_PIN,heaterState);
   digitalWrite(SSR_PIN,heaterState);
 }
+
