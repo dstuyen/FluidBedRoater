@@ -55,6 +55,22 @@ int mHeatTarget = 0;
 
 int mFan = 1;
 
+
+//==================================================
+// ROAST STATE
+//==================================================
+
+enum RoastState
+{
+  IDLE,
+  READY,
+  PREHEAT,
+  ROAST,
+  COOLING
+};
+
+RoastState roastState = READY;
+
 //==================================================
 // HEATER
 //==================================================
@@ -124,6 +140,12 @@ void Command_READ()
 
 void heaterControl()
 {
+  if(roastState==IDLE || roastState==COOLING)
+  {
+    heaterState=false;
+    return;
+  }
+
   if(etFault || btFault)
   {
     heaterState=false;
@@ -245,6 +267,33 @@ void processArtisan()
     return;
   }
 
+  //---------------- ROAST EVENTS
+
+  else if(msg=="ON")
+  {
+    roastState=READY;
+  }
+  else if(msg=="OFF")
+  {
+    roastState=IDLE;
+    mHeatTarget=0;
+  }
+  else if(msg=="CHARGE")
+  {
+    roastState=ROAST;
+  }
+  else if(msg=="DROP")
+  {
+    roastState=COOLING;
+    mHeatTarget=0;
+  }
+  else if(msg=="RESET")
+  {
+    roastState=READY;
+    mHeatTarget=0;
+    mFan=1;
+  }
+
   //---------------- HEAT
 
   else if(msg.startsWith("HEAT;"))
@@ -255,6 +304,9 @@ void processArtisan()
 
     if(mHeatTarget<0)
       mHeatTarget=0;
+
+    if(roastState==READY && mHeatTarget>0)
+      roastState=PREHEAT;
   }
 
   //---------------- FAN
