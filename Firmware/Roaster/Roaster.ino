@@ -78,6 +78,37 @@ double readTemp(Adafruit_MAX31856 &sensor)
 
 //==================================================
 
+
+void readMAX31856()
+{
+  static unsigned long lastRead = 0;
+
+  if (millis() - lastRead < 500)
+    return;
+
+  lastRead = millis();
+
+  bt = readTemp(BT) + BT_OFFSET;
+  et = readTemp(ET) + ET_OFFSET;
+}
+
+//==================================================
+
+void processSerial()
+{
+  // Reserved for future debug commands
+}
+
+//==================================================
+
+void updateOutputs()
+{
+  digitalWrite(LED_PIN,heaterState);
+  digitalWrite(SSR_PIN,heaterState);
+}
+
+//==================================================
+
 void Command_READ()
 {
   // Ambient, ET, BT, ch3, ch4
@@ -91,7 +122,7 @@ void Command_READ()
 
 //==================================================
 
-void HeaterLogic()
+void heaterControl()
 {
   if(etFault || btFault)
   {
@@ -173,7 +204,7 @@ void checkFaults()
 
 //==================================================
 
-void FanLogic()
+void fanControl()
 {
   mFan = constrain(mFan,1,100);
 
@@ -184,7 +215,7 @@ void FanLogic()
 
 //==================================================
 
-void handleArtisan()
+void processArtisan()
 {
   if(Serial.available()<=0)
     return;
@@ -280,33 +311,16 @@ void setup()
 
 void loop()
 {
-  static unsigned long t=0;
+  readMAX31856();
 
-  if(millis()-t>500)
-  {
-    t=millis();
+  processSerial();
 
-    bt = readTemp(BT) + BT_OFFSET;
-    et = readTemp(ET) + ET_OFFSET;
+  processArtisan();
 
-    checkFaults();
-  }
+  heaterControl();
 
-  // Artisan
+  fanControl();
 
-  handleArtisan();
-
-  // Heater
-
-  HeaterLogic();
-
-  // Fan
-
-  FanLogic();
-
-  // Outputs
-
-  digitalWrite(LED_PIN,heaterState);
-  digitalWrite(SSR_PIN,heaterState);
+  updateOutputs();
 }
 
