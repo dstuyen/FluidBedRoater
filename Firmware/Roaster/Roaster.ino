@@ -56,14 +56,14 @@ void handleSerialCommand()
 
   msg.trim();
 
-  //--------------------- CHAN
+  //---------------------
 
   if (msg.indexOf("CHAN;") == 0)
   {
     Serial.print("#OK");
   }
 
-  //--------------------- UNITS
+  //---------------------
 
   else if (msg.indexOf("UNITS;") == 0)
   {
@@ -79,24 +79,11 @@ void handleSerialCommand()
     }
   }
 
-  //--------------------- READ
+  //---------------------
 
   else if (msg.indexOf("READ") == 0)
   {
     Command_READ();
-  }
-
-  //--------------------- CÁI GÌ KHÁC READ/CHAN/UNITS
-
-  else
-  {
-    // Nháy LED khi xuất hiện command mới
-
-    digitalWrite(2, HIGH);
-
-    delay(100);
-
-    digitalWrite(2, LOW);
   }
 }
 
@@ -105,9 +92,6 @@ void handleSerialCommand()
 void setup()
 {
   Serial.begin(115200);
-
-  pinMode(2, OUTPUT);
-  digitalWrite(2, LOW);
 
   delay(1000);
 
