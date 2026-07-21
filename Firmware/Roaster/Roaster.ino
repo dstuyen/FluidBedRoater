@@ -95,6 +95,32 @@ double readTemp(Adafruit_MAX31856 &sensor)
 //==================================================
 
 
+
+//==================================================
+
+const char* stateName()
+{
+  switch(roastState)
+  {
+    case IDLE: return "IDLE";
+    case READY: return "READY";
+    case PREHEAT: return "PREHEAT";
+    case ROAST: return "ROAST";
+    case COOLING: return "COOLING";
+  }
+  return "?";
+}
+
+void setState(RoastState s)
+{
+  if(roastState!=s)
+  {
+    roastState=s;
+    Serial.print("STATE=");
+    Serial.println(stateName());
+  }
+}
+
 void readMAX31856()
 {
   static unsigned long lastRead = 0;
@@ -271,25 +297,29 @@ void processArtisan()
 
   else if(msg=="ON")
   {
-    roastState=READY;
+    setState(READY);
   }
   else if(msg=="OFF")
   {
-    roastState=IDLE;
+    setState(IDLE);
     mHeatTarget=0;
   }
   else if(msg=="CHARGE")
   {
-    roastState=ROAST;
+    setState(ROAST);
   }
   else if(msg=="DROP")
   {
-    roastState=COOLING;
+    setState(COOLING);
     mHeatTarget=0;
+  }
+  else if(msg=="COOL END")
+  {
+    setState(READY);
   }
   else if(msg=="RESET")
   {
-    roastState=READY;
+    setState(READY);
     mHeatTarget=0;
     mFan=1;
   }
@@ -306,7 +336,7 @@ void processArtisan()
       mHeatTarget=0;
 
     if(roastState==READY && mHeatTarget>0)
-      roastState=PREHEAT;
+      setState(PREHEAT);
   }
 
   //---------------- FAN
