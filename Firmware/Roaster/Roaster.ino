@@ -1,37 +1,35 @@
-#define SSR_PIN 25
+#include <Adafruit_MAX31856.h>
+#include <SPI.h>
 
-void pulse(int onMs, int offMs) {
-  digitalWrite(SSR_PIN, HIGH);
-  delay(onMs);
-  digitalWrite(SSR_PIN, LOW);
-  delay(offMs);
-}
+#define MAX_CS 15
+
+Adafruit_MAX31856 maxthermo(MAX_CS);
 
 void setup() {
-  pinMode(SSR_PIN, OUTPUT);
+
+  Serial.begin(115200);
+  delay(1000);
+
+  Serial.println("MAX31856 test");
+
+  if (!maxthermo.begin()) {
+    Serial.println("Khong tim thay MAX31856!");
+    while (1);
+  }
+
+  maxthermo.setThermocoupleType(MAX31856_TCTYPE_K);
 }
 
 void loop() {
-  // ====== Intro nhẹ ======
-  for (int i = 0; i < 4; i++) {
-    pulse(100, 400);
-  }
 
-  // ====== Build up ======
-  for (int i = 0; i < 8; i++) {
-    pulse(80, 120);
-  }
+  float temp = maxthermo.readThermocoupleTemperature();
+  uint8_t fault = maxthermo.readFault();
 
-  // ====== Drop (đập mạnh) ======
-  for (int i = 0; i < 16; i++) {
-    pulse(50, 50);
-  }
+  Serial.print("Temp: ");
+  Serial.print(temp);
 
-  // ====== Kick slow (boom boom) ======
-  for (int i = 0; i < 6; i++) {
-    pulse(200, 300);
-  }
+  Serial.print(" | Fault: ");
+  Serial.println(fault);
 
-  // ====== Break ======
-  delay(500);
+  delay(1000);
 }
