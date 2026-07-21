@@ -1,20 +1,37 @@
 #define SSR_PIN 25
 
-int power = 30; // % công suất (0–100)
+void pulse(int onMs, int offMs) {
+  digitalWrite(SSR_PIN, HIGH);
+  delay(onMs);
+  digitalWrite(SSR_PIN, LOW);
+  delay(offMs);
+}
 
 void setup() {
   pinMode(SSR_PIN, OUTPUT);
 }
 
 void loop() {
-  int cycle = 2000; // chu kỳ 2 giây
+  // ====== Intro nhẹ ======
+  for (int i = 0; i < 4; i++) {
+    pulse(100, 400);
+  }
 
-  int onTime  = cycle * power / 100;
-  int offTime = cycle - onTime;
+  // ====== Build up ======
+  for (int i = 0; i < 8; i++) {
+    pulse(80, 120);
+  }
 
-  digitalWrite(SSR_PIN, HIGH);
-  delay(onTime);
+  // ====== Drop (đập mạnh) ======
+  for (int i = 0; i < 16; i++) {
+    pulse(50, 50);
+  }
 
-  digitalWrite(SSR_PIN, LOW);
-  delay(offTime);
+  // ====== Kick slow (boom boom) ======
+  for (int i = 0; i < 6; i++) {
+    pulse(200, 300);
+  }
+
+  // ====== Break ======
+  delay(500);
 }
