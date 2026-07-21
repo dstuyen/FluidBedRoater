@@ -1,20 +1,67 @@
 #include <SPI.h>
 #include <Adafruit_MAX31856.h>
 
-//================= MAX31856 =================
+//==================================================
+// PIN DEFINITIONS
+//==================================================
+
+// MAX31856
 
 #define BT_CS 4
 #define ET_CS 15
 
+// LED onboard
+
+#define LED_PIN 2
+
+// SSR
+
+#define SSR_PIN 25
+
+// HP Fan
+
+#define FAN_PIN 26
+
+//==================================================
+// MAX31856
+//==================================================
+
 Adafruit_MAX31856 BT(BT_CS);
 Adafruit_MAX31856 ET(ET_CS);
+
+//==================================================
+// VARIABLES
+//==================================================
 
 float bt = 0;
 float et = 0;
 
-bool unit_F = false;
+//==================================================
+// TEMPERATURE OFFSETS
+//==================================================
 
-//============================================
+const float ET_OFFSET = 0.0;
+const float BT_OFFSET = -41.0;
+
+//==================================================
+// ARTISAN VARIABLES
+//==================================================
+
+// Heat Slider (0 = Heater OFF)
+
+int mHeatTarget = 0;
+
+// Fan Slider
+
+int mFan = 1;
+
+//==================================================
+// HEATER
+//==================================================
+
+bool heaterState = false;
+
+//==================================================
 
 double readTemp(Adafruit_MAX31856 &sensor)
 {
@@ -26,72 +73,142 @@ double readTemp(Adafruit_MAX31856 &sensor)
   return t;
 }
 
-//============================================
+//==================================================
 
 void Command_READ()
 {
-  // Channel0, Channel1, Channel2, Channel3, Channel4
+  // Ambient, ET, BT, ch3, ch4
 
   Serial.print("0.00,");
-
-  // ET
-  Serial.print(et, 1);
-
+  Serial.print(et,1);
   Serial.print(",");
-
-  // BT
-  Serial.print(bt, 1);
-
+  Serial.print(bt,1);
   Serial.println(",0.00,0.00");
 }
 
-//============================================
+//==================================================
 
-void handleSerialCommand()
+void HeaterLogic()
 {
-  if (Serial.available() <= 0)
+  // Heater OFF nếu Heat Slider = 0
+
+  if (mHeatTarget <= 0)
+  {
+    heaterState = false;
     return;
-
-  String msg = Serial.readStringUntil('\n');
-
-  msg.trim();
-
-  //---------------------
-
-  if (msg.indexOf("CHAN;") == 0)
-  {
-    Serial.print("#OK");
   }
 
-  //---------------------
+  // Sensor lỗi
 
-  else if (msg.indexOf("UNITS;") == 0)
+  if (et <= 0)
   {
-    if (msg.substring(6, 7) == "F")
-    {
-      unit_F = true;
-      Serial.println("#OK Farenheit");
-    }
-    else
-    {
-      unit_F = false;
-      Serial.println("#OK Celsius");
-    }
+    heaterState = false;
+    return;
   }
 
-  //---------------------
+  // Hysteresis ±1°C
 
-  else if (msg.indexOf("READ") == 0)
+  if (!heaterState)
   {
-    Command_READ();
+    if (et < (mHeatTarget - 1))
+      heaterState = true;
+  }
+  else
+  {
+    if (et >= (mHeatTarget + 1))
+      heaterState = false;
   }
 }
 
-//============================================
+//==================================================
+
+void FanLogic()
+{
+  mFan = constrain(mFan,1,100);
+
+  int pwmValue = map(mFan,1,100,0,255);
+
+  ledcWrite(FAN_PIN,pwmValue);
+}
+
+//==================================================
+
+void handleArtisan()
+{
+  if(Serial.available()<=0)
+    return;
+
+  String msg=Serial.readStringUntil('\n');
+
+  msg.trim();
+
+  //---------------- READ
+
+  if(msg=="READ")
+  {
+    Command_READ();
+  }
+
+  //---------------- CHAN
+
+  else if(msg.startsWith("CHAN"))
+  {
+    return;
+  }
+
+  //---------------- UNITS
+
+  else if(msg.startsWith("UNITS"))
+  {
+    return;
+  }
+
+  //---------------- HEAT
+
+  else if(msg.startsWith("HEAT;"))
+  {
+    String value=msg.substring(5);
+
+    mHeatTarget=value.toInt();
+
+    if(mHeatTarget<0)
+      mHeatTarget=0;
+  }
+
+  //---------------- FAN
+
+  else if(msg.startsWith("FAN;"))
+  {
+    String value=msg.substring(4);
+
+    mFan=value.toInt();
+  }
+}
+
+//==================================================
 
 void setup()
 {
   Serial.begin(115200);
+
+  // LED onboard
+
+  pinMode(LED_PIN,OUTPUT);
+  digitalWrite(LED_PIN,LOW);
+
+  // SSR
+
+  pinMode(SSR_PIN,OUTPUT);
+  digitalWrite(SSR_PIN,LOW);
+
+  heaterState=false;
+
+  // HP Fan
+
+  pinMode(FAN_PIN,OUTPUT);
+  ledcAttach(FAN_PIN,100,8);
+
+  // MAX31856
 
   delay(1000);
 
@@ -102,20 +219,34 @@ void setup()
   ET.setThermocoupleType(MAX31856_TCTYPE_K);
 }
 
-//============================================
+//==================================================
 
 void loop()
 {
-  static unsigned long t = 0;
+  static unsigned long t=0;
 
-  if (millis() - t > 500)
+  if(millis()-t>500)
   {
-    t = millis();
+    t=millis();
 
-    bt = readTemp(BT);
-
-    et = readTemp(ET);
+    bt = readTemp(BT) + BT_OFFSET;
+    et = readTemp(ET) + ET_OFFSET;
   }
 
-  handleSerialCommand();
+  // Artisan
+
+  handleArtisan();
+
+  // Heater
+
+  HeaterLogic();
+
+  // Fan
+
+  FanLogic();
+
+  // Outputs
+
+  digitalWrite(LED_PIN,heaterState);
+  digitalWrite(SSR_PIN,heaterState);
 }
