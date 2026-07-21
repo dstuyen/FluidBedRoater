@@ -164,6 +164,15 @@ void Command_READ()
 
 //==================================================
 
+
+void stateControl()
+{
+  if(roastState==READY && mHeatTarget>0)
+  {
+    setState(PREHEAT);
+  }
+}
+
 void heaterControl()
 {
   if(roastState==IDLE || roastState==COOLING)
@@ -398,6 +407,8 @@ void loop()
   processSerial();
 
   processArtisan();
+
+  stateControl();
 
   heaterControl();
 
