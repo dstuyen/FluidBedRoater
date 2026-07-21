@@ -1,35 +1,57 @@
 #include <Adafruit_MAX31856.h>
 #include <SPI.h>
 
-#define MAX_CS 15
+// ET
+#define ET_CS 15
 
-Adafruit_MAX31856 maxthermo(MAX_CS);
+// BT
+#define BT_CS 4
+
+Adafruit_MAX31856 ET(ET_CS);
+Adafruit_MAX31856 BT(BT_CS);
 
 void setup() {
 
   Serial.begin(115200);
   delay(1000);
 
-  Serial.println("MAX31856 test");
+  Serial.println("Dual MAX31856 Test");
 
-  if (!maxthermo.begin()) {
-    Serial.println("Khong tim thay MAX31856!");
+  if (!ET.begin()) {
+    Serial.println("Khong tim thay ET MAX31856");
     while (1);
   }
 
-  maxthermo.setThermocoupleType(MAX31856_TCTYPE_K);
+  if (!BT.begin()) {
+    Serial.println("Khong tim thay BT MAX31856");
+    while (1);
+  }
+
+  ET.setThermocoupleType(MAX31856_TCTYPE_K);
+  BT.setThermocoupleType(MAX31856_TCTYPE_K);
 }
 
 void loop() {
 
-  float temp = maxthermo.readThermocoupleTemperature();
-  uint8_t fault = maxthermo.readFault();
+  float et = ET.readThermocoupleTemperature();
+  float bt = BT.readThermocoupleTemperature();
 
-  Serial.print("Temp: ");
-  Serial.print(temp);
+  uint8_t etFault = ET.readFault();
+  uint8_t btFault = BT.readFault();
 
-  Serial.print(" | Fault: ");
-  Serial.println(fault);
+  Serial.print("ET: ");
+  Serial.print(et, 1);
+  Serial.print(" C");
+
+  Serial.print(" | BT: ");
+  Serial.print(bt, 1);
+  Serial.print(" C");
+
+  Serial.print(" | ET Fault: ");
+  Serial.print(etFault);
+
+  Serial.print(" | BT Fault: ");
+  Serial.println(btFault);
 
   delay(1000);
 }
