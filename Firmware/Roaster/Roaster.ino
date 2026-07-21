@@ -117,20 +117,30 @@ void handleRoot(){
  String h=R"rawliteral(
 <!DOCTYPE html><html><head><meta charset='utf-8'>
 <title>Fluid Bed Roaster</title>
-<style>body{font-family:Arial;margin:20px}table{border-collapse:collapse}td{padding:6px 12px;border:1px solid #ccc}</style>
+<style>
+body{font-family:Arial,Helvetica,sans-serif;background:#f4f6f8;margin:0;padding:20px}
+.card{max-width:460px;margin:auto;background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.15);padding:20px}
+h2{margin-top:0;color:#1f2937}
+table{width:100%;border-collapse:collapse}
+td{padding:10px;border-bottom:1px solid #e5e7eb}
+td:first-child{font-weight:bold;color:#374151}
+.value{text-align:right;font-weight:bold}
+.big{font-size:28px}
+.on{color:#d32f2f}
+.off{color:#666}
+.state{color:#1976d2}
+</style>
 </head><body>
-<h2>Fluid Bed Roaster</h2>
-<table>
-<tr><td>State</td><td id='state'></td></tr>
-<tr><td>ET</td><td id='et'></td></tr>
-<tr><td>BT</td><td id='bt'></td></tr>
-<tr><td>Target</td><td id='target'></td></tr>
-<tr><td>Fan</td><td id='fan'></td></tr>
-<tr><td>Heater Request</td><td id='req'></td></tr>
-<tr><td>SSR Output</td><td id='out'></td></tr>
+<div class='card'><h2>☕ Fluid Bed Roaster</h2><table>
+<tr><td>State</td><td class='value state' id='state'></td></tr>
+<tr><td>ET</td><td class='value big' id='et'></td></tr>
+<tr><td>BT</td><td class='value big' id='bt'></td></tr>
+<tr><td>Target ET</td><td class='value' id='target'></td></tr>
+<tr><td>Fan</td><td class='value' id='fan'></td></tr>
+<tr><td>Heater Request</td><td class='value' id='req'></td></tr>
+<tr><td>SSR Output</td><td class='value' id='out'></td></tr>
 <tr><td>PWM Window</td><td>1000 ms</td></tr>
-</table>
-<script>
+</table><div style='margin-top:12px;color:#666;font-size:12px'>AJAX refresh: 500 ms</div></div><script>
 async function upd(){
  let r=await fetch('/json');
  let d=await r.json();
@@ -140,7 +150,9 @@ async function upd(){
  target.innerHTML=d.target+' C';
  fan.innerHTML=d.fan+' %';
  req.innerHTML=d.req;
+ req.className='value '+(d.req=='ON'?'on':'off');
  out.innerHTML=d.out;
+ out.className='value '+(d.out=='ON'?'on':'off');
 }
 setInterval(upd,500);upd();
 </script></body></html>)rawliteral";
