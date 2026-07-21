@@ -85,6 +85,9 @@ const char* WIFI_SSID="4119APAK";
 const char* WIFI_PASS="3579@#Apak";
 WebServer server(80);
 
+bool heaterRequest = false;
+bool heaterOutput = false;
+
 const char* stateName(int s){
  switch(s){
   case IDLE:return "IDLE";
@@ -104,6 +107,13 @@ void handleRoot(){
  h+="BT: "+String(bt,1)+" C<br>";
  h+="Target: "+String(mHeatTarget)+" C<br>";
  h+="Fan: "+String(mFan)+" %<br>";
+ h+="Heater Request: ";
+ h+=(heaterRequest?"ON":"OFF");
+ h+="<br>";
+ h+="SSR Output: ";
+ h+=(heaterOutput?"ON":"OFF");
+ h+="<br>";
+ h+="PWM Window: 1000 ms<br>";
  h+="</body></html>";
  server.send(200,"text/html",h);
 }
@@ -113,8 +123,6 @@ void handleRoot(){
 // HEATER
 //==================================================
 
-bool heaterRequest = false;
-bool heaterOutput = false;
 
 bool etFault=false;
 bool btFault=false;
