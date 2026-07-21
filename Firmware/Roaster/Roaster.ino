@@ -75,7 +75,8 @@ RoastState roastState = READY;
 // HEATER
 //==================================================
 
-bool heaterState = false;
+bool heaterRequest = false;
+bool heaterOutput = false;
 
 bool etFault=false;
 bool btFault=false;
@@ -143,10 +144,11 @@ void processSerial()
 
 //==================================================
 
-void updateOutputs()
+void applyHeaterOutput()
 {
-  digitalWrite(LED_PIN,heaterState);
-  digitalWrite(SSR_PIN,heaterState);
+  heaterOutput = heaterRequest;
+  digitalWrite(LED_PIN, heaterOutput);
+  digitalWrite(SSR_PIN, heaterOutput);
 }
 
 //==================================================
@@ -177,13 +179,13 @@ void heaterControl()
 {
   if(roastState==IDLE || roastState==COOLING)
   {
-    heaterState=false;
+    heaterRequest=false;
     return;
   }
 
   if(etFault || btFault)
   {
-    heaterState=false;
+    heaterRequest=false;
     return;
   }
 
@@ -191,7 +193,7 @@ void heaterControl()
 
   if (mHeatTarget <= 0)
   {
-    heaterState = false;
+    heaterRequest = false;
     return;
   }
 
@@ -199,21 +201,21 @@ void heaterControl()
 
   if (et <= 0)
   {
-    heaterState = false;
+    heaterRequest = false;
     return;
   }
 
   // Hysteresis ±1°C
 
-  if (!heaterState)
+  if (!heaterRequest)
   {
     if (et < (mHeatTarget - 1))
-      heaterState = true;
+      heaterRequest = true;
   }
   else
   {
     if (et >= (mHeatTarget + 1))
-      heaterState = false;
+      heaterRequest = false;
   }
 }
 
@@ -374,7 +376,7 @@ void setup()
   pinMode(SSR_PIN,OUTPUT);
   digitalWrite(SSR_PIN,LOW);
 
-  heaterState=false;
+  heaterRequest=false;
 
   // HP Fan
 
@@ -414,6 +416,6 @@ void loop()
 
   fanControl();
 
-  updateOutputs();
+  applyHeaterOutput();
 }
 
