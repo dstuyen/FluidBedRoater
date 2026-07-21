@@ -1,5 +1,13 @@
 #include <SPI.h>
 #include <Adafruit_MAX31856.h>
+#include <WiFi.h>
+#include <WebServer.h>
+
+IPAddress local_IP(192, 168, 1, 250);
+IPAddress gateway(192, 168, 1, 1);
+IPAddress subnet(255, 255, 255, 0);
+IPAddress primaryDNS(8, 8, 8, 8);
+IPAddress secondaryDNS(8, 8, 4, 4);
 
 //==================================================
 // PIN DEFINITIONS
@@ -70,6 +78,36 @@ enum RoastState
 };
 
 RoastState roastState = READY;
+//==================================================
+// WIFI DEBUG
+//==================================================
+const char* WIFI_SSID="4119APAK";
+const char* WIFI_PASS="3579@#Apak";
+WebServer server(80);
+
+const char* stateName(int s){
+ switch(s){
+  case IDLE:return "IDLE";
+  case READY:return "READY";
+  case PREHEAT:return "PREHEAT";
+  case ROAST:return "ROAST";
+  case COOLING:return "COOLING";
+  default:return "?";
+ }
+}
+
+void handleRoot(){
+ String h="<html><head><meta http-equiv='refresh' content='1'></head><body>";
+ h+="<h2>Fluid Bed Roaster</h2>";
+ h+="State: "+String(stateName(roastState))+"<br>";
+ h+="ET: "+String(et,1)+" C<br>";
+ h+="BT: "+String(bt,1)+" C<br>";
+ h+="Target: "+String(mHeatTarget)+" C<br>";
+ h+="Fan: "+String(mFan)+" %<br>";
+ h+="</body></html>";
+ server.send(200,"text/html",h);
+}
+
 
 //==================================================
 // HEATER
@@ -366,6 +404,29 @@ void setup()
 {
   Serial.begin(115200);
 
+  WiFi.mode(WIFI_STA);
+  if (!WiFi.config(local_IP, gateway, subnet, primaryDNS, secondaryDNS))
+  {
+    Serial.println("WiFi Config Failed!");
+  }
+  WiFi.begin(WIFI_SSID,WIFI_PASS);
+
+  Serial.print("Connecting to WiFi");
+  while(WiFi.status()!=WL_CONNECTED)
+  {
+    delay(500);
+    Serial.print(".");
+  }
+
+  Serial.println();
+  Serial.println("WiFi connected");
+  Serial.print("IP Address: ");
+  Serial.println(WiFi.localIP());
+
+  server.on("/",handleRoot);
+  server.begin();
+  Serial.println("Web server started");
+
   // LED onboard
 
   pinMode(LED_PIN,OUTPUT);
@@ -404,6 +465,8 @@ void setup()
 
 void loop()
 {
+  server.handleClient();
+
   readMAX31856();
 
   processSerial();
