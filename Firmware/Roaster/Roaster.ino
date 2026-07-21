@@ -99,22 +99,51 @@ const char* stateName(int s){
  }
 }
 
+void handleJson()
+{
+ String j="{";
+ j+="\"state\":\""+String(stateName())+"\",";
+ j+="\"et\":"+String(et,1)+",";
+ j+="\"bt\":"+String(bt,1)+",";
+ j+="\"target\":"+String(mHeatTarget)+",";
+ j+="\"fan\":"+String(mFan)+",";
+ j+="\"req\":\""+String(heaterRequest?"ON":"OFF")+"\",";
+ j+="\"out\":\""+String(heaterOutput?"ON":"OFF")+"\"";
+ j+="}";
+ server.send(200,"application/json",j);
+}
+
 void handleRoot(){
- String h="<html><head><meta http-equiv='refresh' content='1'></head><body>";
- h+="<h2>Fluid Bed Roaster</h2>";
- h+="State: "+String(stateName(roastState))+"<br>";
- h+="ET: "+String(et,1)+" C<br>";
- h+="BT: "+String(bt,1)+" C<br>";
- h+="Target: "+String(mHeatTarget)+" C<br>";
- h+="Fan: "+String(mFan)+" %<br>";
- h+="Heater Request: ";
- h+=(heaterRequest?"ON":"OFF");
- h+="<br>";
- h+="SSR Output: ";
- h+=(heaterOutput?"ON":"OFF");
- h+="<br>";
- h+="PWM Window: 1000 ms<br>";
- h+="</body></html>";
+ String h=R"rawliteral(
+<!DOCTYPE html><html><head><meta charset='utf-8'>
+<title>Fluid Bed Roaster</title>
+<style>body{font-family:Arial;margin:20px}table{border-collapse:collapse}td{padding:6px 12px;border:1px solid #ccc}</style>
+</head><body>
+<h2>Fluid Bed Roaster</h2>
+<table>
+<tr><td>State</td><td id='state'></td></tr>
+<tr><td>ET</td><td id='et'></td></tr>
+<tr><td>BT</td><td id='bt'></td></tr>
+<tr><td>Target</td><td id='target'></td></tr>
+<tr><td>Fan</td><td id='fan'></td></tr>
+<tr><td>Heater Request</td><td id='req'></td></tr>
+<tr><td>SSR Output</td><td id='out'></td></tr>
+<tr><td>PWM Window</td><td>1000 ms</td></tr>
+</table>
+<script>
+async function upd(){
+ let r=await fetch('/json');
+ let d=await r.json();
+ state.innerHTML=d.state;
+ et.innerHTML=d.et+' C';
+ bt.innerHTML=d.bt+' C';
+ target.innerHTML=d.target+' C';
+ fan.innerHTML=d.fan+' %';
+ req.innerHTML=d.req;
+ out.innerHTML=d.out;
+}
+setInterval(upd,500);upd();
+</script></body></html>)rawliteral";
  server.send(200,"text/html",h);
 }
 
@@ -432,6 +461,7 @@ void setup()
   Serial.println(WiFi.localIP());
 
   server.on("/",handleRoot);
+  server.on("/json", handleJson);
   server.begin();
   Serial.println("Web server started");
 
