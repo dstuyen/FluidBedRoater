@@ -131,10 +131,8 @@ td:first-child{font-weight:bold;color:#374151}
 .state{color:#1976d2}
 </style>
 </head><body>
-<div class='card'><h2>☕ Fluid Bed Roaster</h2><table>
+<div class='card'><h2>☕ Fluid Bed Roaster</h2><div style='display:flex;justify-content:space-around;margin:18px 0'><div><div style='font-size:13px;color:#666'>ET</div><div id='et' class='big' style='color:#d32f2f'></div></div><div><div style='font-size:13px;color:#666'>BT</div><div id='bt' class='big' style='color:#1565c0'></div></div></div><table>
 <tr><td>State</td><td class='value state' id='state'></td></tr>
-<tr><td>ET</td><td class='value big' id='et'></td></tr>
-<tr><td>BT</td><td class='value big' id='bt'></td></tr>
 <tr><td>Target ET</td><td class='value' id='target'></td></tr>
 <tr><td>Fan</td><td class='value' id='fan'></td></tr>
 <tr><td>Heater Request</td><td class='value' id='req'></td></tr>
@@ -144,14 +142,14 @@ td:first-child{font-weight:bold;color:#374151}
 async function upd(){
  let r=await fetch('/json');
  let d=await r.json();
- state.innerHTML=d.state;
+ state.innerHTML='<span style="padding:4px 10px;border-radius:12px;background:'+(d.state=='ROAST'?'#ff9800':d.state=='PREHEAT'?'#2196f3':d.state=='COOLING'?'#8e24aa':'#4caf50')+';color:white">'+d.state+'</span>';
  et.innerHTML=d.et+' C';
  bt.innerHTML=d.bt+' C';
  target.innerHTML=d.target+' C';
  fan.innerHTML=d.fan+' %';
- req.innerHTML=d.req;
+ req.innerHTML=(d.req=='ON'?'🔴 ON':'⚪ OFF');
  req.className='value '+(d.req=='ON'?'on':'off');
- out.innerHTML=d.out;
+ out.innerHTML=(d.out=='ON'?'🔴 ON':'⚪ OFF');
  out.className='value '+(d.out=='ON'?'on':'off');
 }
 setInterval(upd,500);upd();
