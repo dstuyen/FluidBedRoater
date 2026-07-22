@@ -147,6 +147,7 @@ void handleJson()
  j+="\"bt\":"+String(temp.bt,1)+",";
  j+="\"target\":"+String(heater.target)+",";
  j+="\"fan\":"+String(fan.level)+",";
+ j+="\"power\":"+String(heater.power)+",";
  j+="\"req\":\""+String(heater.request?"ON":"OFF")+"\",";
  j+="\"out\":\""+String(heater.output?"ON":"OFF")+"\",";
  j+="\"rssi\":"+String(WiFi.RSSI())+",";
@@ -180,6 +181,7 @@ td:first-child{font-weight:bold;color:#374151}
 <tr><td>Target ET</td><td class='value' id='target'></td></tr>
 <tr><td>Heater Request</td><td class='value' id='req'></td></tr>
 <tr><td>SSR Output</td><td class='value' id='out'></td></tr>
+<tr><td>Heater Power</td><td class='value' id='power'></td></tr>
 
 <tr>
   <td>Fan Level</td>
@@ -228,6 +230,8 @@ async function upd(){
       (d.out=="ON"?"🔴 ON":"⚪ OFF");
     document.getElementById("out").className=
       "value "+(d.out=="ON"?"on":"off");
+
+    document.getElementById("power").innerHTML = d.power + " %";
 
     document.getElementById("rssi").innerHTML=d.rssi+" dBm";
 
@@ -372,53 +376,39 @@ void stateControl()
 
 void heaterControl()
 {
-  if(roastState==IDLE || roastState==COOLING)
-  {
-    heater.request=false;
-    heater.power=0;
-    return;
-  }
+    if(roastState==IDLE || roastState==COOLING)
+    {
+        heater.request=false;
+    }
+    else if(etFault || btFault)
+    {
+        heater.request=false;
+    }
+    else if(heater.target<=0)
+    {
+        heater.request=false;
+    }
+    else if(temp.et<=0)
+    {
+        heater.request=false;
+    }
+    else
+    {
+        if(!heater.request)
+        {
+            if(temp.et < (heater.target-1))
+                heater.request=true;
+        }
+        else
+        {
+            if(temp.et >= (heater.target+1))
+                heater.request=false;
+        }
+    }
 
-  if(etFault || btFault)
-  {
-    heater.request=false;
-    heater.power=0;
-    return;
-  }
-
-  // Heater OFF nếu Heat Slider = 0
-
-  if (heater.target <= 0)
-  {
-    heater.request = false;
-    heater.power=0;
-    return;
-  }
-
-  // Sensor lỗi
-
-  if (temp.et <= 0)
-  {
-    heater.request = false;
-    heater.power=0;
-    return;
-  }
-
-  // Hysteresis ±1°C
-
-  if (!heater.request)
-  {
-    if (temp.et < (heater.target - 1))
-      heater.request = true;
-      heater.power=100;
-  }
-  else
-  {
-    if (temp.et >= (heater.target + 1))
-      heater.request = false;
-  }
+    // Chỉ có duy nhất một nơi cập nhật Heater Power
+    heater.power = heater.request ? 100 : 0;
 }
-
 
 //==================================================
 
