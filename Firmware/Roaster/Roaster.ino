@@ -108,7 +108,9 @@ void handleJson()
  j+="\"target\":"+String(mHeatTarget)+",";
  j+="\"fan\":"+String(mFan)+",";
  j+="\"req\":\""+String(heaterRequest?"ON":"OFF")+"\",";
- j+="\"out\":\""+String(heaterOutput?"ON":"OFF")+"\"";
+ j+="\"out\":\""+String(heaterOutput?"ON":"OFF")+"\",";
+ j+="\"rssi\":"+String(WiFi.RSSI())+",";
+ j+="\"uptime\":"+String(millis()/1000);
  j+="}";
  server.send(200,"application/json",j);
 }
@@ -134,13 +136,19 @@ td:first-child{font-weight:bold;color:#374151}
 <div class='card'><h2>☕ dst Fluid Bed Roaster</h2><div style='display:flex;justify-content:space-around;margin:18px 0'><div><div style='font-size:13px;color:#666'>ET</div><div id='et' class='big' style='color:#d32f2f'></div></div><div><div style='font-size:13px;color:#666'>BT</div><div id='bt' class='big' style='color:#1565c0'></div></div></div><table>
 <tr><td>State</td><td class='value state' id='state'></td></tr>
 <tr><td>Target ET</td><td class='value' id='target'></td></tr>
-<tr><td>Fan</td><td class='value' id='fan'></td></tr>
 <tr><td>Heater Request</td><td class='value' id='req'></td></tr>
 <tr><td>SSR Output</td><td class='value' id='out'></td></tr>
+
+<tr>
+  <td>Fan Level</td>
+  <td class='value'>
+    <span id='fanpct'>0 %</span><br>
+    <progress id='fanbar' max='100' value='0' style='width:120px'></progress>
+  </td>
+</tr>
 <tr><td>PWM Window</td><td>1000 ms</td></tr>
 <tr><td>WiFi RSSI</td><td class='value' id='rssi'></td></tr>
 <tr><td>Uptime</td><td class='value' id='uptime'></td></tr>
-<tr><td>Fan Level</td><td class='value'><progress id='fanbar' max='100' value='0' style='width:120px'></progress></td></tr>
 </table><div style='margin-top:12px;color:#666;font-size:12px'>AJAX refresh: 500 ms</div></div><script>
 async function upd(){
  let r=await fetch('/json');
@@ -160,6 +168,7 @@ async function upd(){
  let m=Math.floor(s/60); s%=60;
  uptime.innerHTML=(h<10?'0':'')+h+':'+(m<10?'0':'')+m+':'+(s<10?'0':'')+s;
  fanbar.value=d.fan;
+ fanpct.innerHTML = d.fan + " %";
 }
 setInterval(upd,500);upd();
 </script></body></html>)rawliteral";
