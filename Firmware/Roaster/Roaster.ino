@@ -72,10 +72,24 @@ struct HeaterData
     bool request;        // Heater request (ON/OFF logic)
     bool output;         // SSR output (thực tế)
     uint8_t power;       // Heater power (%), sẽ dùng ở F08
+    bool manualMode;
+    uint8_t manualPower;
+    unsigned long windowStart;
+    unsigned int windowSize;
 };
 
 // Heater Slider (0 = Heater OFF)
-HeaterData heater = {0, false, false, 0};
+HeaterData heater =
+{
+    0,          // target
+    false,      // request
+    false,      // output
+    0,          // power
+    false,      // manualMode
+    0,          // manualPower
+    0,          // windowStart
+    1000        // windowSize
+};
 
 
 struct PIDData
@@ -345,7 +359,26 @@ void processSerial()
 
 void applyHeaterOutput()
 {
-  heater.output = heater.request;
+    //=========================================
+  // Heater Time Window
+  //=========================================
+
+  if (millis() - heater.windowStart >= heater.windowSize)
+  {
+    heater.windowStart = millis();
+  }
+  
+  //=========================================
+  // Heater ON time (ms)
+  //=========================================
+  unsigned long onTime =
+      (heater.windowSize * heater.power) / 100;
+
+  if ((millis() - heater.windowStart) < onTime)
+      heater.output = true;
+  else
+      heater.output = false;
+
   digitalWrite(LED_PIN, heater.output);
   digitalWrite(SSR_PIN, heater.output);
 }
@@ -406,8 +439,14 @@ void heaterControl()
         }
     }
 
-    // Chỉ có duy nhất một nơi cập nhật Heater Power
-    heater.power = heater.request ? 100 : 0;
+    if (heater.manualMode)
+    {
+        heater.power = heater.manualPower;
+    }
+    else
+    {
+        heater.power = heater.request ? 100 : 0;
+    }
 }
 
 //==================================================
@@ -668,6 +707,9 @@ void setup()
 
   BT.setConversionMode(MAX31856_CONTINUOUS);
   ET.setConversionMode(MAX31856_CONTINUOUS);
+
+  heater.manualMode = true;
+  heater.manualPower = 40;
 }
 
 //==================================================
