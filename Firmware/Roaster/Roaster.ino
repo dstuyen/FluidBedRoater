@@ -66,13 +66,19 @@ struct FanData
 // Fan Slider
 FanData fan = {1};
 
+enum HeaterMode
+{
+    HEATER_MANUAL,
+    HEATER_AUTO
+};
+
 struct HeaterData
 {
     int target;          // ET target (°C)
     bool request;        // Heater request (ON/OFF logic)
     bool output;         // SSR output (thực tế)
     uint8_t power;       // Heater power (%), sẽ dùng ở F08
-    bool manualMode;
+    HeaterMode mode;
     uint8_t manualPower;
     unsigned long windowStart;
     unsigned int windowSize;
@@ -81,33 +87,52 @@ struct HeaterData
 // Heater Slider (0 = Heater OFF)
 HeaterData heater =
 {
-    0,          // target
-    false,      // request
-    false,      // output
-    0,          // power
-    false,      // manualMode
-    0,          // manualPower
-    0,          // windowStart
-    1000        // windowSize
+    0,                  // target
+    false,              // request
+    false,              // output
+    0,                  // power
+    HEATER_MANUAL,      // mode
+    0,                  // manualPower
+    0,                  // windowStart
+    1000                // windowSize
 };
 
 
 struct PIDData
 {
-    float kp;
-    float ki;
-    float kd;
+    float kp;          // Proportional gain
+    float ki;          // Integral gain
+    float kd;          // Derivative gain
 
     float error;
+    float lastError;
 
     float integral;
-
     float derivative;
 
     float output;
+    unsigned long lastUpdate;
+    unsigned int period;
 };
 
-PIDData pid = {0,0,0,0,0,0,0};
+PIDData pid =
+{
+    0,      // kp
+    0,      // ki
+    0,      // kd
+
+    0,      // error
+    0,      // lastError
+
+    0,      // integral
+    0,      // derivative
+
+    0,      // output
+
+    0,      // lastUpdate
+
+    200     // period (ms)
+};
 
 
 
@@ -407,6 +432,25 @@ void stateControl()
   }
 }
 
+void updatePID()
+{
+    pid.error = heater.target - temp.et;
+
+    pid.derivative = pid.error - pid.lastError;
+
+    // P term
+    pid.output = pid.kp * pid.error;
+
+    // Output limit
+    if (pid.output < 0)
+        pid.output = 0;
+
+    if (pid.output > 100)
+        pid.output = 100;
+
+    pid.lastError = pid.error;
+}
+
 void heaterControl()
 {
     if(roastState==IDLE || roastState==COOLING)
@@ -439,13 +483,20 @@ void heaterControl()
         }
     }
 
-    if (heater.manualMode)
+    if (heater.mode == HEATER_MANUAL)
     {
         heater.power = heater.manualPower;
     }
     else
     {
-        heater.power = heater.request ? 100 : 0;
+        if (millis() - pid.lastUpdate < pid.period)
+            return;
+
+        pid.lastUpdate = millis();
+
+        updatePID();
+
+        heater.power = (uint8_t)pid.output;
     }
 }
 
@@ -708,8 +759,14 @@ void setup()
   BT.setConversionMode(MAX31856_CONTINUOUS);
   ET.setConversionMode(MAX31856_CONTINUOUS);
 
-  heater.manualMode = true;
-  heater.manualPower = 40;
+  heater.mode = HEATER_AUTO;
+  heater.manualPower = 30;
+  pid.kp = 5.0f;
+  pid.ki = 0.0f;
+  pid.kd = 0.0f;
+
+  pid.lastUpdate = millis();
+  pid.period = 200;
 }
 
 //==================================================
