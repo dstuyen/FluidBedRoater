@@ -454,7 +454,13 @@ void updatePID()
     pid.derivative = (pid.error - pid.lastError) / pid.dt;
 
     // Integral accumulation
-    pid.integral += pid.error * pid.dt;
+    float predictedIntegral;
+
+    float predictedOutput;
+
+    predictedIntegral = pid.integral + pid.error * pid.dt;
+
+    predictedOutput = pid.kp * pid.error + pid.ki * predictedIntegral;
 
     if (pid.integral > 100.0f)
         pid.integral = 100.0f;
