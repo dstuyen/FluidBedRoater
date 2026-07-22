@@ -131,6 +131,8 @@ td:first-child{font-weight:bold;color:#374151}
 .on{color:#d32f2f}
 .off{color:#666}
 .state{color:#1976d2}
+.bar{width:180px;height:12px;background:#e5e7eb;border-radius:6px;overflow:hidden;display:inline-block;vertical-align:middle}.fill{height:100%;width:0%;background:#22c55e;transition:width .3s,background .3s}
+.small{font-size:12px;color:#666}
 </style>
 </head><body>
 <div class='card'><h2>☕ dst Fluid Bed Roaster</h2><div style='display:flex;justify-content:space-around;margin:18px 0'><div><div style='font-size:13px;color:#666'>ET</div><div id='et' class='big' style='color:#d32f2f'></div></div><div><div style='font-size:13px;color:#666'>BT</div><div id='bt' class='big' style='color:#1565c0'></div></div></div><table>
@@ -143,7 +145,7 @@ td:first-child{font-weight:bold;color:#374151}
   <td>Fan Level</td>
   <td class='value'>
     <span id='fanpct'>0 %</span><br>
-    <progress id='fanbar' max='100' value='0' style='width:120px'></progress>
+    <div class='bar'><div id='fanfill' class='fill'></div></div>
   </td>
 </tr>
 <tr><td>PWM Window</td><td>1000 ms</td></tr>
@@ -151,13 +153,13 @@ td:first-child{font-weight:bold;color:#374151}
 <tr><td>Uptime</td><td class='value' id='uptime'></td></tr>
 </table><div style='margin-top:12px;color:#666;font-size:12px'>AJAX refresh: 500 ms</div></div><script>
 async function upd(){
+ try{
  let r=await fetch('/json');
  let d=await r.json();
  state.innerHTML='<span style="padding:4px 10px;border-radius:12px;background:'+(d.state=='ROAST'?'#ff9800':d.state=='PREHEAT'?'#2196f3':d.state=='COOLING'?'#8e24aa':'#4caf50')+';color:white">'+d.state+'</span>';
  et.innerHTML=d.et+' C';
  bt.innerHTML=d.bt+' C';
  target.innerHTML=d.target+' C';
- fan.innerHTML=d.fan+' %';
  req.innerHTML=(d.req=='ON'?'🔴 ON':'⚪ OFF');
  req.className='value '+(d.req=='ON'?'on':'off');
  out.innerHTML=(d.out=='ON'?'🔴 ON':'⚪ OFF');
@@ -167,8 +169,12 @@ async function upd(){
  let h=Math.floor(s/3600); s%=3600;
  let m=Math.floor(s/60); s%=60;
  uptime.innerHTML=(h<10?'0':'')+h+':'+(m<10?'0':'')+m+':'+(s<10?'0':'')+s;
- fanbar.value=d.fan;
- fanpct.innerHTML = d.fan + " %";
+ fanpct.innerHTML=d.fan+' %';
+ let f=document.getElementById('fanfill');
+ f.style.width=d.fan+'%';
+ f.style.background=(d.fan<60)?'#22c55e':(d.fan<80)?'#f59e0b':'#ef4444';
+ }
+catch(e){console.log(e);}
 }
 setInterval(upd,500);upd();
 </script></body></html>)rawliteral";
