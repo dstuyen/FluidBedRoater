@@ -110,9 +110,16 @@ struct PIDData
     float integral;
     float derivative;
 
+    float pTerm;
+    float iTerm;
+    float dTerm;
+
     float output;
+
     unsigned long lastUpdate;
     unsigned int period;
+
+    float dt;
 };
 
 PIDData pid =
@@ -127,11 +134,17 @@ PIDData pid =
     0,      // integral
     0,      // derivative
 
+    0,      // pTerm
+    0,      // iTerm
+    0,      // dTerm
+
     0,      // output
 
     0,      // lastUpdate
 
-    200     // period (ms)
+    200,     // period (ms)
+
+    0.0f    // dt
 };
 
 
@@ -189,6 +202,7 @@ void handleJson()
  j+="\"power\":"+String(heater.power)+",";
  j+="\"req\":\""+String(heater.request?"ON":"OFF")+"\",";
  j+="\"out\":\""+String(heater.output?"ON":"OFF")+"\",";
+ j += "\"integral\":" + String(pid.integral, 2) + ",";
  j+="\"rssi\":"+String(WiFi.RSSI())+",";
  j+="\"uptime\":"+String(millis()/1000);
  j+="}";
@@ -434,12 +448,26 @@ void stateControl()
 
 void updatePID()
 {
+    
     pid.error = heater.target - temp.et;
 
-    pid.derivative = pid.error - pid.lastError;
+    pid.derivative = (pid.error - pid.lastError) / pid.dt;
 
-    // P term
-    pid.output = pid.kp * pid.error;
+    // Integral accumulation
+    pid.integral += pid.error * pid.dt;
+
+    if (pid.integral > 100.0f)
+        pid.integral = 100.0f;
+
+    if (pid.integral < -100.0f)
+        pid.integral = -100.0f;
+
+    // PI output
+    pid.pTerm = pid.kp * pid.error;
+
+    pid.iTerm = pid.ki * pid.integral;
+
+    pid.output = pid.pTerm + pid.iTerm;
 
     // Output limit
     if (pid.output < 0)
@@ -489,10 +517,14 @@ void heaterControl()
     }
     else
     {
-        if (millis() - pid.lastUpdate < pid.period)
+        unsigned long now = millis();
+
+        if (now - pid.lastUpdate < pid.period)
             return;
 
-        pid.lastUpdate = millis();
+        pid.dt = (now - pid.lastUpdate) / 1000.0f;
+
+        pid.lastUpdate = now;
 
         updatePID();
 
@@ -762,7 +794,7 @@ void setup()
   heater.mode = HEATER_AUTO;
   heater.manualPower = 30;
   pid.kp = 5.0f;
-  pid.ki = 0.0f;
+  pid.ki = 0.10f;
   pid.kd = 0.0f;
 
   pid.lastUpdate = millis();
