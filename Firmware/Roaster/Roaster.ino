@@ -88,7 +88,7 @@ WebServer server(80);
 bool heaterRequest = false;
 bool heaterOutput = false;
 
-const char* stateName(int s){
+const char* stateName(RoastState s){
  switch(s){
   case IDLE:return "IDLE";
   case READY:return "READY";
@@ -102,7 +102,7 @@ const char* stateName(int s){
 void handleJson()
 {
  String j="{";
- j+="\"state\":\""+String(stateName())+"\",";
+ j+="\"state\":\""+String(stateName(roastState))+"\",";
  j+="\"et\":"+String(et,1)+",";
  j+="\"bt\":"+String(bt,1)+",";
  j+="\"target\":"+String(mHeatTarget)+",";
@@ -151,32 +151,86 @@ td:first-child{font-weight:bold;color:#374151}
 <tr><td>PWM Window</td><td>1000 ms</td></tr>
 <tr><td>WiFi RSSI</td><td class='value' id='rssi'></td></tr>
 <tr><td>Uptime</td><td class='value' id='uptime'></td></tr>
+<tr><td>Status</td><td class='value' id='conn'>Connecting...</td></tr>
+<tr><td>Last Update</td><td class='value' id='last'>--:--:--</td></tr>
 </table><div style='margin-top:12px;color:#666;font-size:12px'>AJAX refresh: 500 ms</div></div><script>
+
 async function upd(){
- try{
- let r=await fetch('/json');
- let d=await r.json();
- state.innerHTML='<span style="padding:4px 10px;border-radius:12px;background:'+(d.state=='ROAST'?'#ff9800':d.state=='PREHEAT'?'#2196f3':d.state=='COOLING'?'#8e24aa':'#4caf50')+';color:white">'+d.state+'</span>';
- et.innerHTML=d.et+' C';
- bt.innerHTML=d.bt+' C';
- target.innerHTML=d.target+' C';
- req.innerHTML=(d.req=='ON'?'🔴 ON':'⚪ OFF');
- req.className='value '+(d.req=='ON'?'on':'off');
- out.innerHTML=(d.out=='ON'?'🔴 ON':'⚪ OFF');
- out.className='value '+(d.out=='ON'?'on':'off');
- rssi.innerHTML=d.rssi+' dBm';
- let s=d.uptime;
- let h=Math.floor(s/3600); s%=3600;
- let m=Math.floor(s/60); s%=60;
- uptime.innerHTML=(h<10?'0':'')+h+':'+(m<10?'0':'')+m+':'+(s<10?'0':'')+s;
- fanpct.innerHTML=d.fan+' %';
- let f=document.getElementById('fanfill');
- f.style.width=d.fan+'%';
- f.style.background=(d.fan<60)?'#22c55e':(d.fan<80)?'#f59e0b':'#ef4444';
- }
-catch(e){console.log(e);}
+
+  try{
+
+    let r = await fetch('/json',{cache:"no-store"});
+    if(!r.ok) throw new Error("HTTP");
+
+    let d = await r.json();
+
+    document.getElementById("conn").innerHTML="🟢 Connected";
+    document.getElementById("conn").style.color="#16a34a";
+    document.getElementById("last").innerHTML=new Date().toLocaleTimeString();
+
+    document.getElementById("state").innerHTML=
+      '<span style="padding:4px 10px;border-radius:12px;background:'+
+      (d.state=="ROAST"?"#ff9800":
+       d.state=="PREHEAT"?"#2196f3":
+       d.state=="COOLING"?"#8e24aa":"#4caf50")+
+      ';color:white">'+d.state+'</span>';
+
+    document.getElementById("et").innerHTML=d.et+" C";
+    document.getElementById("bt").innerHTML=d.bt+" C";
+    document.getElementById("target").innerHTML=d.target+" C";
+
+    document.getElementById("req").innerHTML=
+      (d.req=="ON"?"🔴 ON":"⚪ OFF");
+    document.getElementById("req").className=
+      "value "+(d.req=="ON"?"on":"off");
+
+    document.getElementById("out").innerHTML=
+      (d.out=="ON"?"🔴 ON":"⚪ OFF");
+    document.getElementById("out").className=
+      "value "+(d.out=="ON"?"on":"off");
+
+    document.getElementById("rssi").innerHTML=d.rssi+" dBm";
+
+    let sec=d.uptime;
+    let hh=Math.floor(sec/3600);
+    sec%=3600;
+    let mm=Math.floor(sec/60);
+    sec%=60;
+
+    document.getElementById("uptime").innerHTML=
+      String(hh).padStart(2,'0')+":"+
+      String(mm).padStart(2,'0')+":"+
+      String(sec).padStart(2,'0');
+
+    document.getElementById("fanpct").innerHTML=d.fan+" %";
+
+    let f=document.getElementById("fanfill");
+
+    f.style.width=d.fan+"%";
+
+    if(d.fan<60)
+      f.style.background="#22c55e";
+    else if(d.fan<80)
+      f.style.background="#f59e0b";
+    else
+      f.style.background="#ef4444";
+
+  }
+
+  catch(err){
+
+    console.log(err);
+
+    document.getElementById("conn").innerHTML="🔴 Disconnected";
+    document.getElementById("conn").style.color="#dc2626";
+
+  }
+
 }
-setInterval(upd,500);upd();
+
+setInterval(upd,500);
+upd();
+
 </script></body></html>)rawliteral";
  server.send(200,"text/html",h);
 }
@@ -208,18 +262,6 @@ double readTemp(Adafruit_MAX31856 &sensor)
 
 //==================================================
 
-const char* stateName()
-{
-  switch(roastState)
-  {
-    case IDLE: return "IDLE";
-    case READY: return "READY";
-    case PREHEAT: return "PREHEAT";
-    case ROAST: return "ROAST";
-    case COOLING: return "COOLING";
-  }
-  return "?";
-}
 
 void setState(RoastState s)
 {
@@ -227,7 +269,7 @@ void setState(RoastState s)
   {
     roastState=s;
     Serial.print("STATE=");
-    Serial.println(stateName());
+    Serial.println(stateName(roastState));
   }
 }
 
