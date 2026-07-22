@@ -38,11 +38,18 @@ Adafruit_MAX31856 BT(BT_CS);
 Adafruit_MAX31856 ET(ET_CS);
 
 //==================================================
-// VARIABLES
+// MACHINE DATA
 //==================================================
 
-float bt = 0;
-float et = 0;
+struct TempData
+{
+    float et;
+    float bt;
+    bool faultET;
+    bool faultBT;
+};
+
+TempData temp = {0,0,false,false};
 
 //==================================================
 // TEMPERATURE OFFSETS
@@ -51,21 +58,47 @@ float et = 0;
 const float ET_OFFSET = 0.0;
 const float BT_OFFSET = -0.0;
 
-//==================================================
-// ARTISAN VARIABLES
-//==================================================
-
-// Heat Slider (0 = Heater OFF)
-
-int mHeatTarget = 0;
+struct FanData
+{
+    uint8_t level;
+};
 
 // Fan Slider
+FanData fan = {1};
 
-int mFan = 1;
+struct HeaterData
+{
+    int target;          // ET target (°C)
+    bool request;        // Heater request (ON/OFF logic)
+    bool output;         // SSR output (thực tế)
+    uint8_t power;       // Heater power (%), sẽ dùng ở F08
+};
+
+// Heater Slider (0 = Heater OFF)
+HeaterData heater = {0, false, false, 0};
+
+
+struct PIDData
+{
+    float kp;
+    float ki;
+    float kd;
+
+    float error;
+
+    float integral;
+
+    float derivative;
+
+    float output;
+};
+
+PIDData pid = {0,0,0,0,0,0,0};
+
 
 
 //==================================================
-// ROAST STATE
+// MACHINE STATE
 //==================================================
 
 enum RoastState
@@ -78,15 +111,22 @@ enum RoastState
 };
 
 RoastState roastState = READY;
+
+// Roast timing
+bool roastRunning = false;
+
 //==================================================
-// WIFI DEBUG
+// TIMERS
+//==================================================
+static unsigned long lastRead = 0;
+
+//==================================================
+// WIFI
 //==================================================
 const char* WIFI_SSID="4119APAK";
 const char* WIFI_PASS="3579@#Apak";
 WebServer server(80);
 
-bool heaterRequest = false;
-bool heaterOutput = false;
 
 const char* stateName(RoastState s){
  switch(s){
@@ -103,12 +143,12 @@ void handleJson()
 {
  String j="{";
  j+="\"state\":\""+String(stateName(roastState))+"\",";
- j+="\"et\":"+String(et,1)+",";
- j+="\"bt\":"+String(bt,1)+",";
- j+="\"target\":"+String(mHeatTarget)+",";
- j+="\"fan\":"+String(mFan)+",";
- j+="\"req\":\""+String(heaterRequest?"ON":"OFF")+"\",";
- j+="\"out\":\""+String(heaterOutput?"ON":"OFF")+"\",";
+ j+="\"et\":"+String(temp.et,1)+",";
+ j+="\"bt\":"+String(temp.bt,1)+",";
+ j+="\"target\":"+String(heater.target)+",";
+ j+="\"fan\":"+String(fan.level)+",";
+ j+="\"req\":\""+String(heater.request?"ON":"OFF")+"\",";
+ j+="\"out\":\""+String(heater.output?"ON":"OFF")+"\",";
  j+="\"rssi\":"+String(WiFi.RSSI())+",";
  j+="\"uptime\":"+String(millis()/1000);
  j+="}";
@@ -275,15 +315,19 @@ void setState(RoastState s)
 
 void readMAX31856()
 {
-  static unsigned long lastRead = 0;
 
   if (millis() - lastRead < 500)
     return;
 
   lastRead = millis();
 
-  bt = readTemp(BT) + BT_OFFSET;
-  et = readTemp(ET) + ET_OFFSET;
+  temp.bt = readTemp(BT) + BT_OFFSET;
+  temp.et = readTemp(ET) + ET_OFFSET;
+}
+
+void updateSensors()
+{
+    readMAX31856();
 }
 
 //==================================================
@@ -297,9 +341,9 @@ void processSerial()
 
 void applyHeaterOutput()
 {
-  heaterOutput = heaterRequest;
-  digitalWrite(LED_PIN, heaterOutput);
-  digitalWrite(SSR_PIN, heaterOutput);
+  heater.output = heater.request;
+  digitalWrite(LED_PIN, heater.output);
+  digitalWrite(SSR_PIN, heater.output);
 }
 
 //==================================================
@@ -309,9 +353,9 @@ void Command_READ()
   // Ambient, ET, BT, ch3, ch4
 
   Serial.print("0.00,");
-  Serial.print(et,1);
+  Serial.print(temp.et,1);
   Serial.print(",");
-  Serial.print(bt,1);
+  Serial.print(temp.bt,1);
   Serial.println(",0.00,0.00");
 }
 
@@ -320,7 +364,7 @@ void Command_READ()
 
 void stateControl()
 {
-  if(roastState==READY && mHeatTarget>0)
+  if(roastState==READY && heater.target>0)
   {
     setState(PREHEAT);
   }
@@ -330,43 +374,48 @@ void heaterControl()
 {
   if(roastState==IDLE || roastState==COOLING)
   {
-    heaterRequest=false;
+    heater.request=false;
+    heater.power=0;
     return;
   }
 
   if(etFault || btFault)
   {
-    heaterRequest=false;
+    heater.request=false;
+    heater.power=0;
     return;
   }
 
   // Heater OFF nếu Heat Slider = 0
 
-  if (mHeatTarget <= 0)
+  if (heater.target <= 0)
   {
-    heaterRequest = false;
+    heater.request = false;
+    heater.power=0;
     return;
   }
 
   // Sensor lỗi
 
-  if (et <= 0)
+  if (temp.et <= 0)
   {
-    heaterRequest = false;
+    heater.request = false;
+    heater.power=0;
     return;
   }
 
   // Hysteresis ±1°C
 
-  if (!heaterRequest)
+  if (!heater.request)
   {
-    if (et < (mHeatTarget - 1))
-      heaterRequest = true;
+    if (temp.et < (heater.target - 1))
+      heater.request = true;
+      heater.power=100;
   }
   else
   {
-    if (et >= (mHeatTarget + 1))
-      heaterRequest = false;
+    if (temp.et >= (heater.target + 1))
+      heater.request = false;
   }
 }
 
@@ -416,9 +465,9 @@ void checkFaults()
 
 void fanControl()
 {
-  mFan = constrain(mFan,1,100);
+  fan.level = constrain(fan.level,1,100);
 
-  int pwmValue = map(mFan,1,100,0,255);
+  int pwmValue = map(fan.level,1,100,0,255);
 
   ledcWrite(FAN_PIN,pwmValue);
 }
@@ -464,7 +513,8 @@ void processArtisan()
   else if(msg=="OFF")
   {
     setState(IDLE);
-    mHeatTarget=0;
+    heater.target=0;
+    heater.power = 0;
   }
   else if(msg=="CHARGE")
   {
@@ -473,7 +523,8 @@ void processArtisan()
   else if(msg=="DROP")
   {
     setState(COOLING);
-    mHeatTarget=0;
+    heater.target=0;
+    heater.power = 0;
   }
   else if(msg=="COOL END")
   {
@@ -482,8 +533,13 @@ void processArtisan()
   else if(msg=="RESET")
   {
     setState(READY);
-    mHeatTarget=0;
-    mFan=1;
+
+    heater.target = 0;
+    heater.request = false;
+    heater.output = false;
+    heater.power = 0;
+
+    fan.level = 1;
   }
 
   //---------------- HEAT
@@ -492,12 +548,12 @@ void processArtisan()
   {
     String value=msg.substring(5);
 
-    mHeatTarget=value.toInt();
+    heater.target=value.toInt();
 
-    if(mHeatTarget<0)
-      mHeatTarget=0;
+    if(heater.target<0)
+      heater.target=0;
 
-    if(roastState==READY && mHeatTarget>0)
+    if(roastState==READY && heater.target>0)
       setState(PREHEAT);
   }
 
@@ -507,9 +563,58 @@ void processArtisan()
   {
     String value=msg.substring(4);
 
-    mFan=value.toInt();
+    fan.level=value.toInt();
   }
 }
+
+
+
+//==================================================
+// Task prototypes
+//==================================================
+void taskNetwork();
+void taskSensors();
+void taskCommunication();
+void taskRoaster();
+void taskOutputs();
+
+//==================================================
+// Tasks
+//==================================================
+
+//------------------------------------------
+void taskNetwork()
+{
+    server.handleClient();
+}
+
+//------------------------------------------
+void taskSensors()
+{
+    updateSensors();
+}
+
+//------------------------------------------
+void taskCommunication()
+{
+    processArtisan();
+}
+
+//------------------------------------------
+void taskRoaster()
+{
+    stateControl();
+    heaterControl();
+    fanControl();
+}
+
+//------------------------------------------
+void taskOutputs()
+{
+    applyHeaterOutput();
+}
+
+
 
 //==================================================
 
@@ -524,22 +629,22 @@ void setup()
   }
   WiFi.begin(WIFI_SSID,WIFI_PASS);
 
-  Serial.print("Connecting to WiFi");
+  //Serial.print("Connecting to WiFi");
   while(WiFi.status()!=WL_CONNECTED)
   {
     delay(500);
-    Serial.print(".");
+    //Serial.print(".");
   }
 
-  Serial.println();
-  Serial.println("WiFi connected");
-  Serial.print("IP Address: ");
-  Serial.println(WiFi.localIP());
+  //Serial.println();
+  //Serial.println("WiFi connected");
+  //Serial.print("IP Address: ");
+  //Serial.println(WiFi.localIP());
 
   server.on("/",handleRoot);
   server.on("/json", handleJson);
   server.begin();
-  Serial.println("Web server started");
+  //Serial.println("Web server started");
 
   // LED onboard
 
@@ -551,7 +656,7 @@ void setup()
   pinMode(SSR_PIN,OUTPUT);
   digitalWrite(SSR_PIN,LOW);
 
-  heaterRequest=false;
+  heater.request=false;
 
   // HP Fan
 
@@ -579,20 +684,14 @@ void setup()
 
 void loop()
 {
-  server.handleClient();
+    taskNetwork();
 
-  readMAX31856();
+    taskSensors();
 
-  processSerial();
+    taskCommunication();
 
-  processArtisan();
+    taskRoaster();
 
-  stateControl();
-
-  heaterControl();
-
-  fanControl();
-
-  applyHeaterOutput();
+    taskOutputs();
 }
 
