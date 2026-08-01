@@ -448,56 +448,93 @@ void stateControl()
 
 void updatePID()
 {
-    
+    //------------------------------------------
+    // Calculate Error
+    //------------------------------------------
+
     pid.error = heater.target - temp.et;
 
-    pid.derivative = (pid.error - pid.lastError) / pid.dt;
+    //------------------------------------------
+    // Derivative (reserved for future PID)
+    //------------------------------------------
 
-    // Integral accumulation
-    float predictedIntegral;
+    pid.derivative =
+        (pid.error - pid.lastError) / pid.dt;
 
-    float predictedOutput;
+    //------------------------------------------
+    // Proportional Term
+    //------------------------------------------
 
-    predictedIntegral = pid.integral + pid.error * pid.dt;
+    pid.pTerm =
+        pid.kp * pid.error;
 
-    predictedOutput = pid.kp * pid.error + pid.ki * predictedIntegral;
+    //------------------------------------------
+    // Predict Integral
+    //------------------------------------------
 
-    bool allowIntegral = true;
+    float newIntegral =
+        pid.integral +
+        pid.error * pid.dt;
 
-    if (predictedOutput >= 100.0f && pid.error > 0)
-    {
-        allowIntegral = false;
-    }
+    //------------------------------------------
+    // Integral Limit
+    //------------------------------------------
 
-    if (predictedOutput <= 0.0f && pid.error < 0)
-    {
-        allowIntegral = false;
-    }
+    if (newIntegral > 100.0f)
+        newIntegral = 100.0f;
 
-    if (allowIntegral)
-    {
-        pid.integral = predictedIntegral;
-    }
+    if (newIntegral < 0.0f)
+        newIntegral = 0.0f;
 
-    if (pid.integral > 100.0f)
-        pid.integral = 100.0f;
+    //------------------------------------------
+    // Predict I Term
+    //------------------------------------------
 
-    if (pid.integral < -100.0f)
-        pid.integral = -100.0f;
+    float newITerm =
+        pid.ki * newIntegral;
 
-    // PI output
-    pid.pTerm = pid.kp * pid.error;
+    //------------------------------------------
+    // Predict Output
+    //------------------------------------------
 
-    pid.iTerm = pid.ki * pid.integral;
+    float newOutput =
+        pid.pTerm +
+        newITerm;
 
-    pid.output = pid.pTerm + pid.iTerm;
+    //------------------------------------------
+    // Conditional Anti-Windup
+    //------------------------------------------
 
-    // Output limit
-    if (pid.output < 0)
-        pid.output = 0;
+    pid.integral = newIntegral;
 
-    if (pid.output > 100)
-        pid.output = 100;
+    //------------------------------------------
+    // Final I Term
+    //------------------------------------------
+
+    pid.iTerm =
+        pid.ki * pid.integral;
+
+    //------------------------------------------
+    // PI Output
+    //------------------------------------------
+
+    pid.output =
+        pid.pTerm +
+        pid.iTerm;
+
+    //------------------------------------------
+    // Output Limit
+    //------------------------------------------
+
+    if (pid.output > 100.0f)
+        pid.output = 100.0f;
+
+    if (pid.output < 0.0f)
+        pid.output = 0.0f;
+
+    //------------------------------------------
+    // Save Error
+    //------------------------------------------
 
     pid.lastError = pid.error;
 }
@@ -520,24 +557,15 @@ void heaterControl()
     {
         heater.request=false;
     }
-    else
-    {
-        if(!heater.request)
-        {
-            if(temp.et < (heater.target-1))
-                heater.request=true;
-        }
-        else
-        {
-            if(temp.et >= (heater.target+1))
-                heater.request=false;
-        }
-    }
 
     if (heater.mode == HEATER_MANUAL)
     {
         heater.power = heater.manualPower;
-    }
+
+        heater.request = (heater.power > 0);
+
+        return;
+    }    
     else
     {
         unsigned long now = millis();
@@ -552,6 +580,8 @@ void heaterControl()
         updatePID();
 
         heater.power = (uint8_t)pid.output;
+
+        heater.request = (heater.power > 0);
     }
 }
 
