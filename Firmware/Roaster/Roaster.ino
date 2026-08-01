@@ -203,12 +203,17 @@ void handleMode()
 
             heater.manualPower = 0;
             heater.power = 0;
+            heater.target = 0;
         }
         else if(value == "AUTO")
         {
             heater.mode = HEATER_AUTO;
 
             heater.power = 0;
+
+            pid.integral = 0;
+            pid.lastError = 0;
+            pid.lastUpdate = millis();            
         }
     }
 
@@ -635,7 +640,7 @@ void heaterControl()
     if (heater.mode == HEATER_MANUAL)
     {
         heater.power = heater.manualPower;
-
+        heater.power = constrain(heater.power,0,100);
         heater.request = (heater.power > 0);
 
         return;
@@ -654,7 +659,7 @@ void heaterControl()
         updatePID();
 
         heater.power = (uint8_t)pid.output;
-
+        heater.power = constrain(heater.power,0,100);
         heater.request = (heater.power > 0);
     }
 }
@@ -785,15 +790,33 @@ void processArtisan()
 
   else if(msg.startsWith("HEAT;"))
   {
-    String value=msg.substring(5);
+      String value = msg.substring(5);
 
-    heater.target=value.toInt();
+      //----------------------------------
+      // MANUAL MODE
+      //----------------------------------
 
-    if(heater.target<0)
-      heater.target=0;
+      if (heater.mode == HEATER_MANUAL)
+      {
+          heater.manualPower = value.toInt();
 
-    if(roastState==READY && heater.target>0)
-      setState(PREHEAT);
+          heater.manualPower = constrain(heater.manualPower, 0, 100);
+      }
+
+      //----------------------------------
+      // AUTO MODE
+      //----------------------------------
+
+      else
+      {
+          heater.target = value.toInt();
+
+          if (heater.target < 0)
+              heater.target = 0;
+
+          if (roastState == READY && heater.target > 0)
+              setState(PREHEAT);
+      }
   }
 
   //---------------- FAN
