@@ -462,6 +462,23 @@ void updatePID()
 
     predictedOutput = pid.kp * pid.error + pid.ki * predictedIntegral;
 
+    bool allowIntegral = true;
+
+    if (predictedOutput >= 100.0f && pid.error > 0)
+    {
+        allowIntegral = false;
+    }
+
+    if (predictedOutput <= 0.0f && pid.error < 0)
+    {
+        allowIntegral = false;
+    }
+
+    if (allowIntegral)
+    {
+        pid.integral = predictedIntegral;
+    }
+
     if (pid.integral > 100.0f)
         pid.integral = 100.0f;
 
