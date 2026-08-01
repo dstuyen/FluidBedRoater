@@ -200,6 +200,8 @@ void handleJson()
  j+="\"target\":"+String(heater.target)+",";
  j+="\"fan\":"+String(fan.level)+",";
  j+="\"power\":"+String(heater.power)+",";
+ j+="\"pterm\":"+String(pid.pTerm,1)+",";
+j+="\"iterm\":"+String(pid.iTerm,1)+",";
  j+="\"req\":\""+String(heater.request?"ON":"OFF")+"\",";
  j+="\"out\":\""+String(heater.output?"ON":"OFF")+"\",";
  j += "\"integral\":" + String(pid.integral, 2) + ",";
@@ -235,7 +237,8 @@ td:first-child{font-weight:bold;color:#374151}
 <tr><td>Heater Request</td><td class='value' id='req'></td></tr>
 <tr><td>SSR Output</td><td class='value' id='out'></td></tr>
 <tr><td>Heater Power</td><td class='value' id='power'></td></tr>
-
+<tr><td>P Term</td><td class='value' id='pterm'></td></tr>
+<tr><td>I Term</td><td class='value' id='iterm'></td></tr>
 <tr>
   <td>Fan Level</td>
   <td class='value'>
@@ -285,6 +288,8 @@ async function upd(){
       "value "+(d.out=="ON"?"on":"off");
 
     document.getElementById("power").innerHTML = d.power + " %";
+    document.getElementById("pterm").innerHTML = d.pterm.toFixed(1);
+    document.getElementById("iterm").innerHTML = d.iterm.toFixed(1);
 
     document.getElementById("rssi").innerHTML=d.rssi+" dBm";
 
