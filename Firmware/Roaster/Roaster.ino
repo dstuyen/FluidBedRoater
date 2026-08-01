@@ -191,6 +191,30 @@ const char* stateName(RoastState s){
  }
 }
 
+void handleMode()
+{
+    if(server.hasArg("value"))
+    {
+        String value = server.arg("value");
+        
+        if(value == "MANUAL")
+        {
+            heater.mode = HEATER_MANUAL;
+
+            heater.manualPower = 0;
+            heater.power = 0;
+        }
+        else if(value == "AUTO")
+        {
+            heater.mode = HEATER_AUTO;
+
+            heater.power = 0;
+        }
+    }
+
+    server.send(200,"text/plain","OK");
+}
+
 void handleJson()
 {
  String j="{";
@@ -200,6 +224,7 @@ void handleJson()
  j+="\"target\":"+String(heater.target)+",";
  j+="\"fan\":"+String(fan.level)+",";
  j+="\"power\":"+String(heater.power)+",";
+ j += "\"mode\":\"" + String(heater.mode == HEATER_MANUAL ? "MANUAL" : "AUTO") + "\",";
  j+="\"pterm\":"+String(pid.pTerm,1)+",";
 j+="\"iterm\":"+String(pid.iTerm,1)+",";
  j+="\"req\":\""+String(heater.request?"ON":"OFF")+"\",";
@@ -233,6 +258,7 @@ td:first-child{font-weight:bold;color:#374151}
 </head><body>
 <div class='card'><h2>☕ dst Fluid Bed Roaster</h2><div style='display:flex;justify-content:space-around;margin:18px 0'><div><div style='font-size:13px;color:#666'>ET</div><div id='et' class='big' style='color:#d32f2f'></div></div><div><div style='font-size:13px;color:#666'>BT</div><div id='bt' class='big' style='color:#1565c0'></div></div></div><table>
 <tr><td>State</td><td class='value state' id='state'></td></tr>
+<tr><td>Mode</td><td class='value' id='mode'></td></tr>
 <tr><td>Target ET</td><td class='value' id='target'></td></tr>
 <tr><td>Heater Request</td><td class='value' id='req'></td></tr>
 <tr><td>SSR Output</td><td class='value' id='out'></td></tr>
@@ -251,7 +277,19 @@ td:first-child{font-weight:bold;color:#374151}
 <tr><td>Uptime</td><td class='value' id='uptime'></td></tr>
 <tr><td>Status</td><td class='value' id='conn'>Connecting...</td></tr>
 <tr><td>Last Update</td><td class='value' id='last'>--:--:--</td></tr>
-</table><div style='margin-top:12px;color:#666;font-size:12px'>AJAX refresh: 500 ms</div></div><script>
+</table>
+<div style='margin-top:18px'>
+<b>Control Mode</b><br><br>
+<button id='btnManual'
+style='width:120px;height:40px;font-size:16px'>
+MANUAL
+</button>
+<button id='btnAuto'
+style='width:120px;height:40px;font-size:16px;margin-left:10px'>
+AUTO
+</button>
+</div>
+<div style='margin-top:12px;color:#666;font-size:12px'>AJAX refresh: 500 ms</div></div><script>
 
 async function upd(){
 
@@ -276,6 +314,27 @@ async function upd(){
     document.getElementById("et").innerHTML=d.et+" C";
     document.getElementById("bt").innerHTML=d.bt+" C";
     document.getElementById("target").innerHTML=d.target+" C";
+    document.getElementById("mode").innerHTML =
+    (d.mode=="MANUAL")
+        ? "<span style='color:#16a34a;font-weight:bold'>MANUAL</span>"
+        : "<span style='color:#dc2626;font-weight:bold'>AUTO</span>";
+
+    if(d.mode=="MANUAL")
+    {
+        document.getElementById("btnManual").style.background="#16a34a";
+        document.getElementById("btnManual").style.color="white";
+
+        document.getElementById("btnAuto").style.background="#e5e7eb";
+        document.getElementById("btnAuto").style.color="black";
+    }
+    else
+    {
+        document.getElementById("btnAuto").style.background="#dc2626";
+        document.getElementById("btnAuto").style.color="white";
+
+        document.getElementById("btnManual").style.background="#e5e7eb";
+        document.getElementById("btnManual").style.color="black";
+    }
 
     document.getElementById("req").innerHTML=
       (d.req=="ON"?"🔴 ON":"⚪ OFF");
@@ -329,6 +388,16 @@ async function upd(){
   }
 
 }
+
+document.getElementById("btnManual").onclick = async function()
+{
+    await fetch("/mode?value=MANUAL");
+};
+
+document.getElementById("btnAuto").onclick = async function()
+{
+    await fetch("/mode?value=AUTO");
+};
 
 setInterval(upd,500);
 upd();
@@ -813,6 +882,8 @@ void setup()
 
   server.on("/",handleRoot);
   server.on("/json", handleJson);
+  server.on("/mode", handleMode);
+
   server.begin();
   //Serial.println("Web server started");
 
@@ -851,6 +922,7 @@ void setup()
 
   heater.mode = HEATER_AUTO;
   heater.manualPower = 30;
+  
   pid.kp = 5.0f;
   pid.ki = 0.10f;
   pid.kd = 0.0f;
