@@ -108,6 +108,7 @@ struct PIDData
     float lastError;
 
     float integral;
+    float integralLimit;
     float derivative;
 
     float pTerm;
@@ -132,6 +133,7 @@ PIDData pid =
     0,      // lastError
 
     0,      // integral
+    500,    // integralLimit
     0,      // derivative
 
     0,      // pTerm
@@ -223,6 +225,7 @@ void handleMode()
 void handleJson()
 {
  String j="{";
+ String dbg = "";
  j+="\"state\":\""+String(stateName(roastState))+"\",";
  j+="\"et\":"+String(temp.et,1)+",";
  j+="\"bt\":"+String(temp.bt,1)+",";
@@ -231,10 +234,24 @@ void handleJson()
  j+="\"power\":"+String(heater.power)+",";
  j += "\"mode\":\"" + String(heater.mode == HEATER_MANUAL ? "MANUAL" : "AUTO") + "\",";
  j+="\"pterm\":"+String(pid.pTerm,1)+",";
-j+="\"iterm\":"+String(pid.iTerm,1)+",";
+ j+="\"iterm\":"+String(pid.iTerm,1)+",";
  j+="\"req\":\""+String(heater.request?"ON":"OFF")+"\",";
  j+="\"out\":\""+String(heater.output?"ON":"OFF")+"\",";
  j += "\"integral\":" + String(pid.integral, 2) + ",";
+
+  dbg += "ERR:";
+  dbg += String(pid.error,1);
+
+  dbg += " | OUT:";
+  dbg += String(pid.output,1);
+
+  dbg += " | DT:";
+  dbg += String(pid.dt,3);
+
+  dbg += " | IMAX:";
+  dbg += String(pid.integralLimit,0);
+
+ j += "\"dbg\":\"" + dbg + "\",";
  j+="\"rssi\":"+String(WiFi.RSSI())+",";
  j+="\"uptime\":"+String(millis()/1000);
  j+="}";
@@ -262,6 +279,7 @@ td:first-child{font-weight:bold;color:#374151}
 </style>
 </head><body>
 <div class='card'><h2>☕ dst Fluid Bed Roaster</h2><div style='display:flex;justify-content:space-around;margin:18px 0'><div><div style='font-size:13px;color:#666'>ET</div><div id='et' class='big' style='color:#d32f2f'></div></div><div><div style='font-size:13px;color:#666'>BT</div><div id='bt' class='big' style='color:#1565c0'></div></div></div><table>
+<div id='dbg' style='font-family:Consolas; font-size:12px; color:#666; margin-bottom:12px'> Waiting... </div>
 <tr><td>State</td><td class='value state' id='state'></td></tr>
 <tr><td>Mode</td><td class='value' id='mode'></td></tr>
 <tr><td>Target ET</td><td class='value' id='target'></td></tr>
@@ -354,7 +372,7 @@ async function upd(){
     document.getElementById("power").innerHTML = d.power + " %";
     document.getElementById("pterm").innerHTML = d.pterm.toFixed(1);
     document.getElementById("iterm").innerHTML = d.iterm.toFixed(1);
-
+    document.getElementById("dbg").innerHTML = d.dbg;
     document.getElementById("rssi").innerHTML=d.rssi+" dBm";
 
     let sec=d.uptime;
@@ -559,8 +577,8 @@ void updatePID()
     // Integral Limit
     //------------------------------------------
 
-    if (newIntegral > 100.0f)
-        newIntegral = 100.0f;
+    if (newIntegral > pid.integralLimit)
+        newIntegral = pid.integralLimit;
 
     if (newIntegral < 0.0f)
         newIntegral = 0.0f;
@@ -947,7 +965,7 @@ void setup()
   heater.manualPower = 30;
   
   pid.kp = 5.0f;
-  pid.ki = 0.10f;
+  pid.ki = 0.15f;
   pid.kd = 0.0f;
 
   pid.lastUpdate = millis();
