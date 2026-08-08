@@ -74,10 +74,13 @@ enum HeaterMode
 
 struct HeaterData
 {
-    int target;          // ET target (°C)
-    bool request;        // Heater request (ON/OFF logic)
-    bool output;         // SSR output (thực tế)
-    uint8_t power;       // Heater power (%), sẽ dùng ở F08
+    int target;                       // ET target (°C)
+    int pendingTarget;               // waiting target from UI
+    bool targetPending;              // waiting apply
+    unsigned long targetUpdateTime;  // last HEAT command    
+    bool request;                   // Heater request (ON/OFF logic)
+    bool output;                    // SSR output (thực tế)
+    uint8_t power;                  // Heater power (%), sẽ dùng ở F08
     HeaterMode mode;
     uint8_t manualPower;
     unsigned long windowStart;
@@ -88,6 +91,9 @@ struct HeaterData
 HeaterData heater =
 {
     0,                  // target
+    0,                  // waiting target from UI
+    false,              // waiting apply
+    0,                  // last HEAT command
     false,              // request
     false,              // output
     0,                  // power
@@ -827,13 +833,13 @@ void processArtisan()
 
       else
       {
-          heater.target = value.toInt();
+        heater.pendingTarget = value.toInt();
 
-          if (heater.target < 0)
-              heater.target = 0;
+        if (heater.pendingTarget < 0)
+            heater.pendingTarget = 0;
 
-          if (roastState == READY && heater.target > 0)
-              setState(PREHEAT);
+        heater.targetPending = true;
+        heater.targetUpdateTime = millis();        
       }
   }
 
@@ -878,6 +884,21 @@ void taskSensors()
 void taskCommunication()
 {
     processArtisan();
+
+    //------------------------------------------
+    // Apply Pending Heater Target
+    //------------------------------------------
+    if (heater.targetPending)
+    {
+        if (millis() - heater.targetUpdateTime >= 200)
+        {
+            heater.target = heater.pendingTarget;
+            heater.targetPending = false;
+
+            if (roastState == READY && heater.target > 0)
+                setState(PREHEAT);
+        }
+    }    
 }
 
 //------------------------------------------
