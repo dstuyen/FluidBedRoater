@@ -17,6 +17,7 @@ IPAddress secondaryDNS(8, 8, 4, 4);
 
 #define BT_CS 4
 #define ET_CS 15
+#define MAX_ET_SAFE 300.0f
 
 // LED onboard
 
@@ -179,6 +180,7 @@ bool roastRunning = false;
 // TIMERS
 //==================================================
 static unsigned long lastRead = 0;
+unsigned long lastSensorUpdate = 0;
 
 //==================================================
 // WIFI
@@ -444,6 +446,8 @@ upd();
 bool etFault=false;
 bool btFault=false;
 
+bool heaterFaultLatch = false;  //false = normal, true  = error → off heater, click RESET → heaterFaultLatch = false
+
 //==================================================
 
 double readTemp(Adafruit_MAX31856 &sensor)
@@ -483,6 +487,8 @@ void readMAX31856()
 
   temp.bt = readTemp(BT) + BT_OFFSET;
   temp.et = readTemp(ET) + ET_OFFSET;
+
+  lastSensorUpdate = millis();
 }
 
 void updateSensors()
@@ -642,25 +648,45 @@ void updatePID()
     pid.lastError = pid.error;
 }
 
+void heaterSafetyOff()
+{
+    heater.request = false;
+    heater.power = 0;
+    heater.output = false;
+
+    pid.integral = 0;
+    pid.iTerm = 0;
+    pid.output = 0;
+    pid.lastError = 0;
+}
+
 void heaterControl()
 {
     if(roastState==IDLE || roastState==COOLING)
     {
-        heater.request=false;
+        heaterSafetyOff();
+        return;
     }
-    else if(etFault || btFault)
+    else if (millis() - lastSensorUpdate > 2000)
     {
-        heater.request=false;
-    }
-    else if(heater.target<=0)
+        heaterSafetyOff();
+        return;
+    }    
+    else if(etFault || btFault || heaterFaultLatch)
     {
-        heater.request=false;
+        heaterSafetyOff();
+        return;
     }
-    else if(temp.et<=0)
+    else if(heater.target <= 0)
     {
-        heater.request=false;
-    }
-
+        heaterSafetyOff();
+        return;
+    }    
+    else if(temp.et <= 0 || temp.et > MAX_ET_SAFE || heater.target > MAX_ET_SAFE)
+    {
+        heaterSafetyOff();
+        return;
+    }    
     if (heater.mode == HEATER_MANUAL)
     {
         heater.power = heater.manualPower;
@@ -668,7 +694,7 @@ void heaterControl()
         heater.request = (heater.power > 0);
 
         return;
-    }    
+    }
     else
     {
         unsigned long now = millis();
@@ -699,6 +725,7 @@ void checkFaults()
   if(f)
   {
     etFault = true;
+    heaterFaultLatch = true;
     Serial.print("ET Fault: ");
     if(f & MAX31856_FAULT_CJRANGE) Serial.print("CJ_RANGE ");
     if(f & MAX31856_FAULT_TCRANGE) Serial.print("TC_RANGE ");
@@ -716,6 +743,7 @@ void checkFaults()
   if(f)
   {
     btFault = true;
+    heaterFaultLatch = true;
     Serial.print("BT Fault: ");
     if(f & MAX31856_FAULT_CJRANGE) Serial.print("CJ_RANGE ");
     if(f & MAX31856_FAULT_TCRANGE) Serial.print("TC_RANGE ");
@@ -806,6 +834,8 @@ void processArtisan()
     heater.request = false;
     heater.output = false;
     heater.power = 0;
+    
+    heaterFaultLatch = false;
 
     fan.level = 1;
   }
