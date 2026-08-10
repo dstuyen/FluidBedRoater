@@ -181,6 +181,7 @@ bool roastRunning = false;
 //==================================================
 static unsigned long lastRead = 0;
 unsigned long lastSensorUpdate = 0;
+unsigned long artisanReadCount = 0;
 
 //==================================================
 // WIFI
@@ -258,6 +259,9 @@ void handleJson()
 
   dbg += " | IMAX:";
   dbg += String(pid.integralLimit,0);
+
+  dbg += " | READ:";
+  dbg += String(artisanReadCount);
 
  j += "\"dbg\":\"" + dbg + "\",";
  j+="\"rssi\":"+String(WiFi.RSSI())+",";
@@ -535,8 +539,9 @@ void applyHeaterOutput()
 
 void Command_READ()
 {
-  // Ambient, ET, BT, ch3, ch4
+  artisanReadCount++;
 
+  // Ambient, ET, BT, ch3, ch4
   Serial.print("0.00,");
   Serial.print(temp.et,1);
   Serial.print(",");
