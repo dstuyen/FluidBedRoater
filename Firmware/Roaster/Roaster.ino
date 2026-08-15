@@ -536,19 +536,34 @@ void applyHeaterOutput()
 }
 
 //==================================================
-
 void Command_READ()
 {
   artisanReadCount++;
 
-  // Ambient, ET, BT, ch3, ch4
-  Serial.print("0.00,");
-  Serial.print(temp.et,1);
-  Serial.print(",");
-  Serial.print(temp.bt,1);
-  Serial.println(",0.00,0.00");
-}
+  // TC4 mapping confirmed with marker test:
+  // field 1 = Ambient
+  // field 2 = ET
+  // field 3 = BT
+  // field 4 = Heater
+  // field 5 = Fan
+  // field 6 = PID SV
+  // field 7 = unused
+  // field 8 = PID Internal
 
+  Serial.print("0.00,");                  // field 1: Ambient
+  Serial.print(temp.et, 1);               // field 2: ET
+  Serial.print(",");
+  Serial.print(temp.bt, 1);               // field 3: BT
+  Serial.print(",");
+  Serial.print(heater.power, 1);          // field 4: Heater %
+  Serial.print(",");
+  Serial.print(fan.level);                // field 5: Fan %
+  Serial.print(",");
+  Serial.print(heater.target);            // field 6: PID SV
+  Serial.print(",");
+  Serial.print("0.00,");                  // field 7: unused
+  Serial.println("0.00");                 // field 8: PID Internal
+}
 //==================================================
 
 
