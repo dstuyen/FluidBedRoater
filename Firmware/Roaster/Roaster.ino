@@ -540,29 +540,38 @@ void Command_READ()
 {
   artisanReadCount++;
 
-  // TC4 mapping confirmed with marker test:
-  // field 1 = Ambient
+  // TC4 mapping:
+  // field 1 = I Term
   // field 2 = ET
   // field 3 = BT
-  // field 4 = Heater
-  // field 5 = Fan
-  // field 6 = PID SV
-  // field 7 = unused
-  // field 8 = PID Internal
+  // field 4 = Heater Power
+  // field 5 = P Term
+  // field 6 = PID Error
+  // field 7 = Fan
+  // field 8 = PID SV
 
-  Serial.print("0.00,");                  // field 1: Ambient
+  Serial.print(pid.iTerm, 1);             // field 1: I Term
+  Serial.print(",");
+
   Serial.print(temp.et, 1);               // field 2: ET
   Serial.print(",");
+
   Serial.print(temp.bt, 1);               // field 3: BT
   Serial.print(",");
-  Serial.print(heater.power, 1);          // field 4: Heater %
+
+  Serial.print(heater.power, 1);           // field 4: Heater Power
   Serial.print(",");
-  Serial.print(fan.level);                // field 5: Fan %
+
+  Serial.print(pid.pTerm, 1);              // field 5: P Term
   Serial.print(",");
-  Serial.print(heater.target);            // field 6: PID SV
+
+  Serial.print(heater.target - temp.et, 1); // field 6: PID Error
   Serial.print(",");
-  Serial.print("0.00,");                  // field 7: unused
-  Serial.println("0.00");                 // field 8: PID Internal
+
+  Serial.print(fan.level);                 // field 7: Fan
+  Serial.print(",");
+
+  Serial.println(heater.target, 1);        // field 8: PID SV
 }
 //==================================================
 

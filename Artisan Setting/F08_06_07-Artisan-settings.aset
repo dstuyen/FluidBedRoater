@@ -1,7 +1,7 @@
 [General]
 standard_bean_labels=true
-Geometry=@ByteArray(\x1\xd9\xd0\xcb\0\x3\0\0\0\0\x1\xb4\0\0\0\a\0\0\x5I\0\0\x2\xc2\0\0\x1\xb4\0\0\0&\0\0\x5I\0\0\x2\xc2\0\0\0\0\0\0\0\0\x5V\0\0\x1\xb4\0\0\0&\0\0\x5I\0\0\x2\xc2)
-MainWindowState=@ByteArray(\0\0\0\xff\0\0\0\0\xfd\0\0\0\x1\0\0\0\0\0\0\0n\0\0\x2\x88\xfc\x2\0\0\0\x1\xfb\0\0\0\x14\0s\0l\0i\0\x64\0\x65\0r\0\x44\0o\0\x63\0k\x1\0\0\0\x15\0\0\x2\x88\0\0\0\x12\0\xff\xff\xff\0\0\x3\"\0\0\x2\x88\0\0\0\x4\0\0\0\x4\0\0\0\b\0\0\0\b\xfc\0\0\0\0)
+Geometry=@ByteArray(\x1\xd9\xd0\xcb\0\x3\0\0\0\0\0\0\xff\xff\xff\xf8\0\0\x5U\0\0\x2\xd7\0\0\x1\x93\0\0\0%\0\0\x5&\0\0\x2\xc1\0\0\0\0\x2\0\0\0\x5V\0\0\0\0\0\0\0\x17\0\0\x5U\0\0\x2\xd7)
+MainWindowState=@ByteArray(\0\0\0\xff\0\0\0\0\xfd\0\0\0\x1\0\0\0\0\0\0\0n\0\0\x2\xac\xfc\x2\0\0\0\x1\xfb\0\0\0\x14\0s\0l\0i\0\x64\0\x65\0r\0\x44\0o\0\x63\0k\x1\0\0\0\x15\0\0\x2\xac\0\0\0\x12\0\xff\xff\xff\0\0\x4\xe2\0\0\x2\xac\0\0\0\x4\0\0\0\x4\0\0\0\b\0\0\0\b\xfc\0\0\0\0)
 screens=1
 mainScreenPixelRatio=1
 mainScreenWidth=1366
@@ -22,7 +22,7 @@ specialeventplaybackaid=true, true, true, true
 specialeventplayback=false, false, false, false
 specialeventplaybackramp=false, false, false, false
 ramp_lookahead=0
-Phases=149, 32, 32, 232
+Phases=149, 35, 35, 232
 phasesbuttonflag=true
 phasesfromBackgroundflag=false
 watermarks=true
@@ -165,7 +165,7 @@ dpi=100
 recentRoasts=@Invalid()
 lastLoadedProfile=
 lastLoadedBackground=
-timestamp=2026-08-15T15:38:12
+timestamp=2026-08-16T08:49:12
 
 [System]
 artisan_version=4.0.2
@@ -735,7 +735,7 @@ statisticsmode=3
 swapdeltalcds=false
 
 [DefaultButtons]
-buttonvisibility=true, true, true, true, false, false, true, true
+buttonvisibility=true, true, true, false, false, false, true, true
 buttonactions=20, 0, 0, 0, 0, 0, 20, 20
 buttonactionstrings="9,8", , , , , , "3,4,5", "10,11"
 extrabuttonactions=1, 1, 0
@@ -763,8 +763,8 @@ notificationsflag=true
 
 [Axis]
 loadAxisFromProfile=false
-xmin=-30
-xmax=600
+xmin=-0.18511964366189204
+xmax=6.789894190058112
 ymax=300
 ymin=0
 zmax=35
@@ -978,12 +978,12 @@ container2_idx=-1
 [ExtraEventButtons]
 buttonlistmaxlen=14
 extraeventstypes=8, 8, 9, 3, 0, 5, 5, 0, 9, 9, 0
-extraeventsvalues=1.1, -1.1, 0, 0, 5.5, 1.1, -1.1, 4, 0, 0, 1.1
+extraeventsvalues=1.1, -1.1, 0, 0, 3.5, 1.1, -1.1, 4, 0, 0, 1.1
 extraeventsactionstrings="HEAT;{}", "HEAT;{}", DROP, "HEAT;{0}", "FAN;{}", "FAN;{}", "FAN;{}", "FAN;{}", CHARGE, COOL END, "FAN;{}"
 extraeventsactions=1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
-extraeventsdescriptions=HEAT +1, HEAT -1, DROP command, HEAT 0, Set fan to 40%, FAN +1, FAN -1, FAN 30, CHARGE command, COOL END command, FAN 1
+extraeventsdescriptions=HEAT +1, HEAT -1, DROP command, HEAT 0, Set fan to 25% when drop, FAN +1, FAN -1, Set fan to 30% when charge, CHARGE command, COOL END command, Set fan to 1% when cool end
 extraeventsvisibility=1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0
-extraeventslabels=HEAT +1, HEAT -1, DROP CMD, HEAT 0, FAN 45, FAN +1, FAN -1, FAN 30, CHARGE CMD, COOL END CMD, FAN 1
+extraeventslabels=HEAT +1, HEAT -1, DROP CMD, HEAT 0, FAN 25, FAN +1, FAN -1, FAN 30, CHARGE CMD, COOL END CMD, FAN 1
 extraeventbuttoncolor=#ff0000, #ff0000, #00aa00, #00aa00, #00aa00, #00aa00, #00aa00, #808080, #808080, #808080, #808080
 extraeventbuttontextcolor=white, white, white, white, white, white, white, white, white, white, white
 extraeventsbuttonsflags=0, 1, 1
@@ -1041,9 +1041,9 @@ eventquantifieraction=0, 0, 0, 0
 clusterEventsFlag=false
 
 [Batch]
-batchsequence=4
-lastroastepoch=1786782676
-batchcounter=37
+batchsequence=6
+lastroastepoch=1786786049
+batchcounter=39
 batchprefix=#
 neverUpdateBatchCounter=false
 
