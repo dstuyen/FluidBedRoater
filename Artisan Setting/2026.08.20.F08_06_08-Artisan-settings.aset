@@ -1041,9 +1041,9 @@ eventquantifieraction=0, 0, 0, 0
 clusterEventsFlag=false
 
 [Batch]
-batchsequence=6
-lastroastepoch=1786786049
-batchcounter=39
+batchsequence=1
+lastroastepoch=1787360796
+batchcounter=40
 batchprefix=#
 neverUpdateBatchCounter=false
 
