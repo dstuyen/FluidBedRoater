@@ -2414,3 +2414,35 @@ Roast assessment:
 A successful profile should be saved as a candidate reference before changing multiple variables.
 
 This will make it possible to distinguish machine behaviour from operator changes and eventually build a reliable automatic fan/profile system.
+
+
+
+# 27. Load profile, Auto roarsting
+
+**Chuẩn bị**
+1. Cân đúng **200 g** hạt xanh (ví dụ)
+2. **Load profile** tham chiếu: Playback Aid = bật; Playback Events = **by time**, chọn **Air** và **Burner**; Ramp = tắt; Lookahead = 0; Align = **CHARGE**; Playback DROP = tắt.
+
+**Làm nóng máy**
+
+3. Đặt **Air = 30 %** trước, sau đó **Burner (SV) = 215**, rồi nhấn **ON**.
+4. Nhấn **START**.
+
+**Rang**
+
+5. Khi **ET khoảng 145 °C**, đổ hạt vào. Artisan tự đánh dấu CHARGE và bắt đầu Playback.
+6. **Dry End**: Artisan tự đánh dấu khi BT đạt ngưỡng. Nếu không tự đánh dấu thì bấm tay.
+7. **FC Start**: bấm theo **quy tắc cố định** (ví dụ tiếng nổ thứ 3).
+8. **DROP**: bấm tay, dựa trên màu hạt và thời gian phát triển (tham chiếu khoảng 1:40 sau FC).
+9. **Cool End**: bấm tay khi hạt đã nguội.
+
+**Sau khi rang**
+
+10. Cân hạt ra và **nhập khối lượng vào Artisan** (Roast Properties).
+11. Lưu file theo quy ước tên: `Ngày_Tên hạt_khối lượng_WL%.alog`.
+12. **Vệ sinh bộ gom vỏ lụa.**
+
+## 3. Lưu ý an toàn khi rang tự động
+
+- **Luôn đứng cạnh máy** suốt mẻ. Playback chỉ tự động hóa thao tác chỉnh nhiệt và quạt, không thay được người giám sát.
+- Nếu thấy bất thường (khói nhiều, mùi khét, hạt không sôi), tắt Playback hoặc tắt heater ngay, không chờ hết profile.
