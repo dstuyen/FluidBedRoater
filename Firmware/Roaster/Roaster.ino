@@ -481,18 +481,50 @@ void setState(RoastState s)
   }
 }
 
+//==================================================
+
+void checkFaults()
+{
+  uint8_t f;
+
+  etFault = false;
+  f = ET.readFault();
+  if(f)
+  {
+    etFault = true;
+    heaterFaultLatch = true;
+  }
+
+  btFault = false;
+  f = BT.readFault();
+  if(f)
+  {
+    btFault = true;
+    heaterFaultLatch = true;
+  }
+}
+
+//==================================================
+
 void readMAX31856()
 {
-
   if (millis() - lastRead < 500)
     return;
 
   lastRead = millis();
 
-  temp.bt = readTemp(BT) + BT_OFFSET;
-  temp.et = readTemp(ET) + ET_OFFSET;
+  double bt = readTemp(BT);
+  double et = readTemp(ET);
 
-  lastSensorUpdate = millis();
+  checkFaults();   // G3
+
+  // G2: chi cap nhat khi ca 2 gia tri hop le (readTemp tra 0 neu NaN)
+  if (bt > 1.0 && bt < 400.0 && et > 1.0 && et < 400.0)
+  {
+    temp.bt = bt + BT_OFFSET;
+    temp.et = et + ET_OFFSET;
+    lastSensorUpdate = millis();
+  }
 }
 
 void updateSensors()
@@ -706,12 +738,18 @@ void heaterControl()
         heaterSafetyOff();
         return;
     }
-    else if(heater.target <= 0)
+    else if(heater.mode == HEATER_AUTO && heater.target <= 0)
     {
         heaterSafetyOff();
         return;
     }    
-    else if(temp.et <= 0 || temp.et > MAX_ET_SAFE || heater.target > MAX_ET_SAFE)
+        else if(temp.et > MAX_ET_SAFE)
+    {
+        heaterFaultLatch = true;   // G6: qua nhiet -> khoa, can RESET
+        heaterSafetyOff();
+        return;
+    }
+    else if(temp.et <= 0 || heater.target > MAX_ET_SAFE)
     {
         heaterSafetyOff();
         return;
@@ -741,49 +779,6 @@ void heaterControl()
         heater.power = constrain(heater.power,0,100);
         heater.request = (heater.power > 0);
     }
-}
-
-//==================================================
-
-void checkFaults()
-{
-  uint8_t f;
-
-  etFault = false;
-  f = ET.readFault();
-  if(f)
-  {
-    etFault = true;
-    heaterFaultLatch = true;
-    Serial.print("ET Fault: ");
-    if(f & MAX31856_FAULT_CJRANGE) Serial.print("CJ_RANGE ");
-    if(f & MAX31856_FAULT_TCRANGE) Serial.print("TC_RANGE ");
-    if(f & MAX31856_FAULT_CJHIGH)  Serial.print("CJ_HIGH ");
-    if(f & MAX31856_FAULT_CJLOW)   Serial.print("CJ_LOW ");
-    if(f & MAX31856_FAULT_TCHIGH)  Serial.print("TC_HIGH ");
-    if(f & MAX31856_FAULT_TCLOW)   Serial.print("TC_LOW ");
-    if(f & MAX31856_FAULT_OVUV)    Serial.print("OVUV ");
-    if(f & MAX31856_FAULT_OPEN)    Serial.print("OPEN ");
-    Serial.println();
-  }
-
-  btFault = false;
-  f = BT.readFault();
-  if(f)
-  {
-    btFault = true;
-    heaterFaultLatch = true;
-    Serial.print("BT Fault: ");
-    if(f & MAX31856_FAULT_CJRANGE) Serial.print("CJ_RANGE ");
-    if(f & MAX31856_FAULT_TCRANGE) Serial.print("TC_RANGE ");
-    if(f & MAX31856_FAULT_CJHIGH)  Serial.print("CJ_HIGH ");
-    if(f & MAX31856_FAULT_CJLOW)   Serial.print("CJ_LOW ");
-    if(f & MAX31856_FAULT_TCHIGH)  Serial.print("TC_HIGH ");
-    if(f & MAX31856_FAULT_TCLOW)   Serial.print("TC_LOW ");
-    if(f & MAX31856_FAULT_OVUV)    Serial.print("OVUV ");
-    if(f & MAX31856_FAULT_OPEN)    Serial.print("OPEN ");
-    Serial.println();
-  }
 }
 
 //==================================================
