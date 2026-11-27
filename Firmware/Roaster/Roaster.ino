@@ -18,6 +18,9 @@ IPAddress secondaryDNS(8, 8, 4, 4);
 #define BT_CS 4
 #define ET_CS 15
 #define MAX_ET_SAFE 300.0f
+#define MAX_BT_SAFE 250.0f
+#define FAN_MIN_FOR_HEAT 5  // S4: quạt dưới mức này -> cấm heater (%)
+#define ARTISAN_TIMEOUT_MS 6000UL   // mất lệnh Artisan qua 6 s -> tắt heater
 
 // LED onboard
 
@@ -182,6 +185,14 @@ bool roastRunning = false;
 static unsigned long lastRead = 0;
 unsigned long lastSensorUpdate = 0;
 unsigned long artisanReadCount = 0;
+unsigned long lastArtisanCmd = 0;
+
+//==================================================
+// HEATER
+//==================================================
+bool etFault=false;
+bool btFault=false;
+bool heaterFaultLatch = false;  //false = normal, true  = error → off heater, click RESET → heaterFaultLatch = false
 
 //==================================================
 // WIFI
@@ -247,6 +258,9 @@ void handleJson()
  j+="\"req\":\""+String(heater.request?"ON":"OFF")+"\",";
  j+="\"out\":\""+String(heater.output?"ON":"OFF")+"\",";
  j += "\"integral\":" + String(pid.integral, 2) + ",";
+ j += "\"faultET\":" + String(etFault ? 1 : 0) + ",";            // thêm cờ lỗi vào /json
+ j += "\"faultBT\":" + String(btFault ? 1 : 0) + ",";            // thêm cờ lỗi vào /json
+ j += "\"latch\":" + String(heaterFaultLatch ? 1 : 0) + ",";     // thêm cờ lỗi vào /json
 
   dbg += "ERR:";
   dbg += String(pid.error,1);
@@ -443,16 +457,6 @@ upd();
 
 
 //==================================================
-// HEATER
-//==================================================
-
-
-bool etFault=false;
-bool btFault=false;
-
-bool heaterFaultLatch = false;  //false = normal, true  = error → off heater, click RESET → heaterFaultLatch = false
-
-//==================================================
 
 double readTemp(Adafruit_MAX31856 &sensor)
 {
@@ -476,8 +480,6 @@ void setState(RoastState s)
   if(roastState!=s)
   {
     roastState=s;
-    Serial.print("STATE=");
-    Serial.println(stateName(roastState));
   }
 }
 
@@ -745,7 +747,7 @@ void heaterControl()
     }    
         else if(temp.et > MAX_ET_SAFE)
     {
-        heaterFaultLatch = true;   // G6: qua nhiet -> khoa, can RESET
+        heaterFaultLatch = true;   // qua nhiet -> khoa, can RESET
         heaterSafetyOff();
         return;
     }
@@ -753,7 +755,23 @@ void heaterControl()
     {
         heaterSafetyOff();
         return;
-    }    
+    }
+    else if(temp.bt > MAX_BT_SAFE)
+    {
+        heaterFaultLatch = true;   // BT quá nhiệt -> khóa, cần RESET
+        heaterSafetyOff();
+        return;
+    }
+    else if(fan.level < FAN_MIN_FOR_HEAT)
+    {
+        heaterSafetyOff();         // S4: quạt quá thấp -> cấm heater
+        return;
+    }
+    else if(millis() - lastArtisanCmd > ARTISAN_TIMEOUT_MS)
+    {
+        heaterSafetyOff();         // S3: mất kết nối Artisan
+        return;
+    }
     if (heater.mode == HEATER_MANUAL)
     {
         heater.power = heater.manualPower;
@@ -802,6 +820,8 @@ void processArtisan()
   String msg=Serial.readStringUntil('\n');
 
   msg.trim();
+  if (msg.length() > 0)
+    lastArtisanCmd = millis();   // S3
 
   //---------------- READ
 
@@ -975,12 +995,19 @@ void taskOutputs()
 
 void setup()
 {
+  // S1: SSR/LED ve LOW ngay dau tien (truoc khi cho WiFi)
+  pinMode(SSR_PIN, OUTPUT);
+  digitalWrite(SSR_PIN, LOW);
+  pinMode(LED_PIN, OUTPUT);
+  digitalWrite(LED_PIN, LOW);
+
   Serial.begin(115200);
+  Serial.setTimeout(50);
 
   WiFi.mode(WIFI_STA);
   if (!WiFi.config(local_IP, gateway, subnet, primaryDNS, secondaryDNS))
   {
-    Serial.println("WiFi Config Failed!");
+    //Serial.println("WiFi Config Failed!");
   }
   WiFi.begin(WIFI_SSID,WIFI_PASS);
 
@@ -1045,12 +1072,16 @@ void setup()
 
   pid.lastUpdate = millis();
   pid.period = 200;
+
+  enableLoopWDT();   // S7: loop() treo > ~5 s -> ESP32 tự reset -> S1 kéo SSR về LOW
 }
 
 //==================================================
 
 void loop()
+
 {
+
     taskNetwork();
 
     taskSensors();
