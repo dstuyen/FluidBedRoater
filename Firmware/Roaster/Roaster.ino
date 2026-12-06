@@ -2,13 +2,10 @@
 #include <Adafruit_MAX31856.h>
 #include <WiFi.h>
 #include <WebServer.h>
+#include <WiFiManager.h>        // W4: cài WiFi qua điện thoại (thư viện tzapu/WiFiManager)
+#include <Preferences.h>        // W4: lưu IP tĩnh trong bộ nhớ ESP32
 #include <ModbusIP_ESP8266.h>   // W3: Modbus TCP (thư viện modbus-esp8266, dùng được cho ESP32)
 
-IPAddress local_IP(192, 168, 1, 250);
-IPAddress gateway(192, 168, 1, 1);
-IPAddress subnet(255, 255, 255, 0);
-IPAddress primaryDNS(8, 8, 8, 8);
-IPAddress secondaryDNS(8, 8, 4, 4);
 
 //==================================================
 // PIN DEFINITIONS
@@ -201,9 +198,31 @@ bool heaterFaultLatch = false;  //false = normal, true  = error → off heater, 
 //==================================================
 // WIFI
 //==================================================
-const char* WIFI_SSID="4119APAK";
-const char* WIFI_PASS="3579@#Apak";
 WebServer server(80);
+
+//==================================================
+// W4: CÀI WIFI QUA ĐIỆN THOẠI (WiFiManager)
+//==================================================
+// Tên mạng, mật khẩu WiFi nhà: lưu trong bộ nhớ ESP32 (không nằm trong code)
+// IP tĩnh: lưu trong bộ nhớ ESP32 (Preferences), sửa được trên trang cài đặt
+#define SETUP_AP_NAME      "ESP32-WIFI"      // WiFi riêng của ESP32 khi cần cài đặt (không mật khẩu)
+#define PORTAL_TIMEOUT_S   180               // trang cài đặt mở tối đa 3 phút
+#define WIFI_CONNECT_S     15                // chờ vào WiFi lúc khởi động (như W1)
+
+WiFiManager wm;
+Preferences prefs;
+
+IPAddress netIP (192, 168, 1, 250);          // giá trị mặc định
+IPAddress netGW (192, 168, 1, 1);
+IPAddress netSN (255, 255, 255, 0);
+IPAddress netDNS(8, 8, 8, 8);
+
+// Trang cài đặt dùng sẵn 4 ô Static IP / gateway / Subnet / DNS của WiFiManager
+// (điền sẵn giá trị đang lưu). Không thêm ô riêng để tránh trùng.
+
+bool portalRequest  = false;   // bấm "Đổi WiFi" trên Dashboard
+bool restartPending = false;   // đã lưu WiFi mới -> khởi động lại
+bool webStarted     = false;   // Dashboard (cổng 80) đang chạy
 
 //==================================================
 // W2: ARTISAN QUA WIFI (TCP, giữ nguyên giao thức TC4)
@@ -346,6 +365,44 @@ const char* artisanLink()
     return "NONE";
 }
 
+//------------------------------------------
+// W4: đọc / lưu IP tĩnh trong bộ nhớ ESP32
+//------------------------------------------
+void loadNetConfig()
+{
+  prefs.begin("net", true);
+  netIP.fromString(prefs.getString("ip",  "192.168.1.250"));
+  netGW.fromString(prefs.getString("gw",  "192.168.1.1"));
+  netSN.fromString(prefs.getString("sn",  "255.255.255.0"));
+  netDNS.fromString(prefs.getString("dns","8.8.8.8"));
+  prefs.end();
+}
+
+// Gọi sau khi bấm Save và ESP32 đã vào được WiFi mới:
+// lưu IP thực tế đang dùng (chính là giá trị trong các ô Static IP...)
+void saveNetConfig()
+{
+  prefs.begin("net", false);
+  prefs.putString("ip",  WiFi.localIP().toString());
+  prefs.putString("gw",  WiFi.gatewayIP().toString());
+  prefs.putString("sn",  WiFi.subnetMask().toString());
+  prefs.putString("dns", WiFi.dnsIP().toString());
+  prefs.end();
+}
+
+// Dashboard: nút "Đổi WiFi"
+void handleWifiSetup()
+{
+  if (roastState == PREHEAT || roastState == ROAST)
+  {
+    server.send(200, "text/plain", "Dang rang - khong mo cai dat WiFi.");
+    return;
+  }
+  portalRequest = true;
+  server.send(200, "text/plain",
+    "Da mo WiFi '" SETUP_AP_NAME "' trong 3 phut. Ket noi vao de cai dat. Dashboard tam thoi mat ket noi.");
+}
+
 void handleMode()
 {
     if(server.hasArg("value"))
@@ -398,6 +455,7 @@ void handleJson()
  j += "\"tcp\":" + String(tcpClient.connected() ? 1 : 0) + ",";      // W2: có máy kết nối TCP
  j += "\"tcpConnects\":" + String(tcpConnects) + ",";                // W2: số lần kết nối TCP
  j += "\"mbWrites\":" + String(mbWrites) + ",";                      // W3: số lệnh ghi Modbus
+ j += "\"ssid\":\"" + WiFi.SSID() + "\",";                           // W4: mạng WiFi đang dùng
 
   dbg += "ERR:";
   dbg += String(pid.error,1);
@@ -460,6 +518,7 @@ td:first-child{font-weight:bold;color:#374151}
 </tr>
 <tr><td>PWM Window</td><td>1000 ms</td></tr>
 <tr><td>Artisan Link</td><td class='value' id='link'></td></tr>
+<tr><td>WiFi</td><td class='value' id='ssid'></td></tr>
 <tr><td>WiFi RSSI</td><td class='value' id='rssi'></td></tr>
 <tr><td>Uptime</td><td class='value' id='uptime'></td></tr>
 <tr><td>Status</td><td class='value' id='conn'>Connecting...</td></tr>
@@ -475,6 +534,9 @@ MANUAL
 style='width:120px;height:40px;font-size:16px;margin-left:10px'>
 AUTO
 </button>
+</div>
+<div style='margin-top:18px'>
+<button id='btnWifi' style='width:250px;height:36px;font-size:14px'>Đổi WiFi (mở ESP32-WIFI)</button>
 </div>
 <div style='margin-top:12px;color:#666;font-size:12px'>AJAX refresh: 500 ms</div></div><script>
 
@@ -538,6 +600,7 @@ async function upd(){
     document.getElementById("iterm").innerHTML = d.iterm.toFixed(1);
     document.getElementById("dbg").innerHTML = d.dbg;
     document.getElementById("rssi").innerHTML=d.rssi+" dBm";
+    document.getElementById("ssid").innerHTML=d.ssid;
     document.getElementById("link").innerHTML=d.link+" (MB ghi: "+d.mbWrites+")";
 
     let sec=d.uptime;
@@ -585,6 +648,13 @@ document.getElementById("btnManual").onclick = async function()
 document.getElementById("btnAuto").onclick = async function()
 {
     await fetch("/mode?value=AUTO");
+};
+
+document.getElementById("btnWifi").onclick = async function()
+{
+    if(!confirm("Mở WiFi cài đặt ESP32-WIFI trong 3 phút?")) return;
+    let r = await fetch("/wifisetup");
+    alert(await r.text());
 };
 
 setInterval(upd,500);
@@ -1130,6 +1200,45 @@ void taskOutputs();
 void taskNetwork()
 {
     //------------------------------------------
+    // W4: trang cài đặt WiFi
+    //------------------------------------------
+    bool roastingNow = (roastState == PREHEAT || roastState == ROAST);
+
+    // Bấm "Đổi WiFi" trên Dashboard -> tắt Dashboard, mở ESP32-WIFI
+    if (portalRequest && !roastingNow)
+    {
+        portalRequest = false;
+        delay(300);                         // để trình duyệt nhận câu trả lời
+        server.stop();
+        webStarted = false;
+        wm.startConfigPortal(SETUP_AP_NAME);   // không mật khẩu
+    }
+
+    if (wm.getConfigPortalActive())
+    {
+        if (wm.process())                   // đã lưu và vào được WiFi mới
+            restartPending = true;
+        server.handleClient();              // (Dashboard đang tắt, không ảnh hưởng)
+        updateModbusRegs();
+        mb.task();
+        return;                             // không tự kết nối lại khi đang cài đặt
+    }
+
+    // Trang cài đặt đã đóng (hết 3 phút hoặc đã lưu) -> bật lại Dashboard
+    if (!webStarted)
+    {
+        server.begin();
+        webStarted = true;
+    }
+
+    // Đã đổi WiFi -> khởi động lại để áp dụng (không khởi động lại khi đang rang)
+    if (restartPending && !roastingNow)
+    {
+        delay(500);
+        ESP.restart();
+    }
+
+    //------------------------------------------
     // W1b/W2: kết nối lại WiFi
     //  - Đang rang qua USB      -> không thử (ưu tiên mẻ rang)
     //  - Đang rang qua WiFi     -> thử lại mỗi 5 s
@@ -1232,32 +1341,38 @@ void setup()
   Serial.begin(115200);
   Serial.setTimeout(50);
 
+  //------------------------------------------
+  // W4: kết nối WiFi bằng thông tin đã lưu trong ESP32.
+  //     Không vào được -> mở WiFi "ESP32-WIFI" (không chặn: USB vẫn rang được)
+  //------------------------------------------
   WiFi.mode(WIFI_STA);
-  if (!WiFi.config(local_IP, gateway, subnet, primaryDNS, secondaryDNS))
-  {
-    //Serial.println("WiFi Config Failed!");
-  }
-  WiFi.setAutoReconnect(false);  // W1b: firmware tự kết nối lại (taskNetwork)
-  WiFi.begin(WIFI_SSID,WIFI_PASS);
+  loadNetConfig();
+
+  wm.setDebugOutput(false);                 // BẮT BUỘC: không in ra Serial (giao thức Artisan USB)
+  wm.setSTAStaticIPConfig(netIP, netGW, netSN, netDNS);
+  wm.setSaveConfigCallback(saveNetConfig);   // lưu IP sau khi vào WiFi mới thành công
+  wm.setConfigPortalBlocking(false);        // không chặn (nguyên tắc W1)
+  wm.setConfigPortalTimeout(PORTAL_TIMEOUT_S);
+  wm.setConnectTimeout(WIFI_CONNECT_S);
+  wm.setWiFiAutoReconnect(false);           // W1b: firmware tự kết nối lại
+  wm.setTitle("dst Fluid Bed Roaster");
+
+  bool wifiOK = wm.autoConnect(SETUP_AP_NAME);   // không mật khẩu
+
+  WiFi.setAutoReconnect(false);  // W1b
   WiFi.setSleep(false);          // W1: tắt tiết kiệm điện WiFi, giảm trễ
-
-  // W1: chờ WiFi tối đa 15 s; không có WiFi vẫn chạy tiếp (dùng USB)
-  unsigned long wifiStart = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - wifiStart < 15000)
-  {
-    delay(500);
-  }
-
-  //Serial.println();
-  //Serial.println("WiFi connected");
-  //Serial.print("IP Address: ");
-  //Serial.println(WiFi.localIP());
 
   server.on("/",handleRoot);
   server.on("/json", handleJson);
   server.on("/mode", handleMode);
+  server.on("/wifisetup", handleWifiSetup);   // W4
 
-  server.begin();
+  // W4: trang cài đặt WiFi đang dùng cổng 80 -> chỉ bật Dashboard khi không mở cài đặt
+  if (wifiOK || !wm.getConfigPortalActive())
+  {
+    server.begin();
+    webStarted = true;
+  }
   tcpServer.begin();             // W2: Artisan qua WiFi, cổng 8888
   tcpServer.setNoDelay(true);
 
