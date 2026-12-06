@@ -1,6 +1,6 @@
 [General]
 standard_bean_labels=true
-Geometry=@ByteArray(\x1\xd9\xd0\xcb\0\x3\0\0\0\0\x1I\0\0\0p\0\0\x4\xdc\0\0\x2\x8e\0\0\x1I\0\0\0\x8f\0\0\x4\xdc\0\0\x2\x8e\0\0\0\0\0\0\0\0\x5V\0\0\x1I\0\0\0\x8f\0\0\x4\xdc\0\0\x2\x8e)
+Geometry=@ByteArray(\x1\xd9\xd0\xcb\0\x3\0\0\0\0\x1\x95\0\0\0\x65\0\0\x5(\0\0\x2\x83\0\0\x1\x95\0\0\0\x84\0\0\x5(\0\0\x2\x83\0\0\0\0\0\0\0\0\x5V\0\0\x1\x95\0\0\0\x84\0\0\x5(\0\0\x2\x83)
 MainWindowState=@ByteArray(\0\0\0\xff\0\0\0\0\xfd\0\0\0\x1\0\0\0\0\0\0\0n\0\0\x1\xeb\xfc\x2\0\0\0\x1\xfb\0\0\0\x14\0s\0l\0i\0\x64\0\x65\0r\0\x44\0o\0\x63\0k\x1\0\0\0\x15\0\0\x1\xeb\0\0\0\x12\0\xff\xff\xff\0\0\x3 \0\0\x1\xeb\0\0\0\x4\0\0\0\x4\0\0\0\b\0\0\0\b\xfc\0\0\0\0)
 screens=1
 mainScreenPixelRatio=1
@@ -22,7 +22,7 @@ specialeventplaybackaid=true, true, true, true
 specialeventplayback=true, false, false, true
 specialeventplaybackramp=false, false, false, false
 ramp_lookahead=0
-Phases=149, 195, 220, 232
+Phases=149, 225, 220, 232
 phasesbuttonflag=true
 phasesfromBackgroundflag=false
 watermarks=true
@@ -165,7 +165,7 @@ dpi=100
 recentRoasts=@Invalid()
 lastLoadedProfile=
 lastLoadedBackground=
-timestamp=2026-12-06T11:39:10
+timestamp=2026-12-06T22:29:30
 
 [System]
 artisan_version=4.0.2
@@ -363,7 +363,7 @@ PID_d_register=0
 PID_OFF_action=
 PID_ON_action=
 input1deviceId=1
-input1register=0
+input1register=1
 input1float=false
 input1bcd=false
 input1code=3
@@ -373,7 +373,7 @@ input1FloatsAsInt=false
 input1BCDsAsInt=false
 input1Signed=true
 input2deviceId=1
-input2register=1
+input2register=0
 input2float=false
 input2bcd=false
 input2code=3
@@ -994,7 +994,7 @@ buttonpalette_mark_last_button_pressed=true, true, true, true, true, true, true,
 buttonpalette_tooltips=false, false, false, false, false, false, false, false, false, false
 buttonpalette_slider_alternative_layout=false, false, false, false, false, false, false, false, false, false
 buttonpalette_shortcuts=true
-eventbuttontablecolumnwidths=70, 80, 100, 50, 150, 109, 66, 90, 90
+eventbuttontablecolumnwidths=@Invalid()
 buttonsize=2
 marklastbuttonpressed=false
 showextrabuttontooltips=false
@@ -1041,9 +1041,9 @@ eventquantifieraction=0, 0, 0, 0
 clusterEventsFlag=false
 
 [Batch]
-batchsequence=2
-lastroastepoch=1796533448
-batchcounter=67
+batchsequence=1
+lastroastepoch=1796568523
+batchcounter=68
 batchprefix=#
 neverUpdateBatchCounter=false
 
