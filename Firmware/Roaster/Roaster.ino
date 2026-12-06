@@ -2,6 +2,7 @@
 #include <Adafruit_MAX31856.h>
 #include <WiFi.h>
 #include <WebServer.h>
+#include <ModbusIP_ESP8266.h>   // W3: Modbus TCP (thư viện modbus-esp8266, dùng được cho ESP32)
 
 IPAddress local_IP(192, 168, 1, 250);
 IPAddress gateway(192, 168, 1, 1);
@@ -186,6 +187,9 @@ static unsigned long lastRead = 0;
 unsigned long lastSensorUpdate = 0;
 unsigned long artisanReadCount = 0;
 unsigned long lastArtisanCmd = 0;
+unsigned long lastWifiCheck = 0;   // W1
+unsigned long lastUsbCmd = 0;      // W1b: lệnh gần nhất nhận qua USB
+unsigned long lastTcpCmd = 0;      // W2: lệnh gần nhất nhận qua WiFi (TCP)
 
 //==================================================
 // HEATER
@@ -201,6 +205,50 @@ const char* WIFI_SSID="4119APAK";
 const char* WIFI_PASS="3579@#Apak";
 WebServer server(80);
 
+//==================================================
+// W2: ARTISAN QUA WIFI (TCP, giữ nguyên giao thức TC4)
+//==================================================
+#define TCP_PORT        8888
+#define USB_PRIORITY_MS 5000UL   // có lệnh USB trong 5 s gần nhất -> USB được ưu tiên
+
+WiFiServer tcpServer(TCP_PORT);
+WiFiClient tcpClient;
+String     tcpBuf = "";
+unsigned long tcpConnects = 0;   // số lần Artisan kết nối qua TCP (theo dõi rớt mạng)
+
+//==================================================
+// W3: MODBUS TCP (cổng 502) - Artisan kết nối qua WiFi
+//==================================================
+// Thanh ghi Holding (Artisan đọc bằng function 3, ghi bằng function 6)
+// --- Artisan ĐỌC (giá trị x10 = 1 số lẻ; có dấu = signed) ---
+// Thứ tự 2..7 khớp cặp Extra Device đang có trong Artisan:
+//   (PID SV, I Term) - (PID Error, Fan) - (%Heater Power, P Term)
+#define MB_ET      0    // ET x10
+#define MB_BT      1    // BT x10
+#define MB_SV      2    // PID SV (°C)
+#define MB_ITERM   3    // I Term x10 (signed)
+#define MB_ERR     4    // PID Error x10 (signed)
+#define MB_FAN     5    // Fan (%)
+#define MB_POWER   6    // %Heater Power
+#define MB_PTERM   7    // P Term x10 (signed)
+#define MB_READ_N  8
+// --- Artisan GHI ---
+#define MB_W_HEAT  100  // = lệnh HEAT;n
+#define MB_W_FAN   101  // = lệnh FAN;n
+#define MB_W_CMD   102  // 1 ON, 2 OFF, 3 CHARGE, 4 DROP, 5 COOL END, 6 RESET
+#define MB_WRITE_N 3
+
+ModbusIP mb;
+unsigned long mbWrites = 0;      // số lệnh ghi Modbus đã nhận (theo dõi)
+
+// Nơi "trả lời" cho lệnh đến từ Modbus (Modbus tự trả lời, không in gì)
+class NullPrint : public Print
+{
+  public:
+    size_t write(uint8_t) override { return 1; }
+};
+NullPrint mbNullOut;
+
 
 const char* stateName(RoastState s){
  switch(s){
@@ -211,6 +259,91 @@ const char* stateName(RoastState s){
   case COOLING:return "COOLING";
   default:return "?";
  }
+}
+
+// W3: khai báo trước (định nghĩa ở phần xử lý lệnh Artisan)
+void handleArtisanCommand(String msg, Print &out);
+
+//------------------------------------------
+// W3: đổi số thực sang thanh ghi 16 bit có dấu
+//------------------------------------------
+uint16_t mbS16(float x)
+{
+  long v = lroundf(x);
+  if (v >  32767) v =  32767;
+  if (v < -32768) v = -32768;
+  return (uint16_t)(int16_t)v;
+}
+
+//------------------------------------------
+// W3: cập nhật thanh ghi đọc (cùng dữ liệu với lệnh READ)
+//------------------------------------------
+void updateModbusRegs()
+{
+  mb.Hreg(MB_ET,    mbS16(temp.et * 10.0f));
+  mb.Hreg(MB_BT,    mbS16(temp.bt * 10.0f));
+  mb.Hreg(MB_POWER, heater.power);
+  mb.Hreg(MB_SV,    mbS16(heater.target));
+  mb.Hreg(MB_FAN,   fan.level);
+  mb.Hreg(MB_ERR,   mbS16((heater.target - temp.et) * 10.0f));
+  mb.Hreg(MB_ITERM, mbS16(pid.iTerm * 10.0f));
+  mb.Hreg(MB_PTERM, mbS16(pid.pTerm * 10.0f));
+}
+
+//------------------------------------------
+// W3: Artisan ĐỌC thanh ghi -> giữ khóa S3 (như lệnh READ)
+//------------------------------------------
+uint16_t cbModbusRead(TRegister* reg, uint16_t val)
+{
+  lastTcpCmd = millis();
+  if (millis() - lastUsbCmd >= USB_PRIORITY_MS)   // USB không hoạt động
+    lastArtisanCmd = millis();                    // S3
+  return val;
+}
+
+//------------------------------------------
+// W3: Artisan GHI thanh ghi -> đổi thành đúng lệnh TC4 cũ
+//     rồi xử lý bằng cùng hàm handleArtisanCommand()
+//------------------------------------------
+uint16_t cbModbusWrite(TRegister* reg, uint16_t val)
+{
+  lastTcpCmd = millis();
+  mbWrites++;
+
+  if (millis() - lastUsbCmd < USB_PRIORITY_MS)    // ưu tiên USB: bỏ qua
+    return val;
+
+  String cmd = "";
+  uint16_t addr = reg->address.address;
+
+  if (addr == MB_W_HEAT)      cmd = "HEAT;" + String(val);
+  else if (addr == MB_W_FAN)  cmd = "FAN;"  + String(val);
+  else if (addr == MB_W_CMD)
+  {
+    switch (val)
+    {
+      case 1: cmd = "ON";       break;
+      case 2: cmd = "OFF";      break;
+      case 3: cmd = "CHARGE";   break;
+      case 4: cmd = "DROP";     break;
+      case 5: cmd = "COOL END"; break;
+      case 6: cmd = "RESET";    break;
+      default: break;
+    }
+  }
+
+  if (cmd.length() > 0)
+    handleArtisanCommand(cmd, mbNullOut);
+
+  return val;
+}
+
+// W2: kênh Artisan đang điều khiển
+const char* artisanLink()
+{
+    if (millis() - lastUsbCmd < USB_PRIORITY_MS) return "USB";
+    if (millis() - lastTcpCmd < USB_PRIORITY_MS) return "WIFI";
+    return "NONE";
 }
 
 void handleMode()
@@ -261,6 +394,10 @@ void handleJson()
  j += "\"faultET\":" + String(etFault ? 1 : 0) + ",";            // thêm cờ lỗi vào /json
  j += "\"faultBT\":" + String(btFault ? 1 : 0) + ",";            // thêm cờ lỗi vào /json
  j += "\"latch\":" + String(heaterFaultLatch ? 1 : 0) + ",";     // thêm cờ lỗi vào /json
+ j += "\"link\":\"" + String(artisanLink()) + "\",";                // W2: kênh Artisan đang dùng
+ j += "\"tcp\":" + String(tcpClient.connected() ? 1 : 0) + ",";      // W2: có máy kết nối TCP
+ j += "\"tcpConnects\":" + String(tcpConnects) + ",";                // W2: số lần kết nối TCP
+ j += "\"mbWrites\":" + String(mbWrites) + ",";                      // W3: số lệnh ghi Modbus
 
   dbg += "ERR:";
   dbg += String(pid.error,1);
@@ -322,6 +459,7 @@ td:first-child{font-weight:bold;color:#374151}
   </td>
 </tr>
 <tr><td>PWM Window</td><td>1000 ms</td></tr>
+<tr><td>Artisan Link</td><td class='value' id='link'></td></tr>
 <tr><td>WiFi RSSI</td><td class='value' id='rssi'></td></tr>
 <tr><td>Uptime</td><td class='value' id='uptime'></td></tr>
 <tr><td>Status</td><td class='value' id='conn'>Connecting...</td></tr>
@@ -400,6 +538,7 @@ async function upd(){
     document.getElementById("iterm").innerHTML = d.iterm.toFixed(1);
     document.getElementById("dbg").innerHTML = d.dbg;
     document.getElementById("rssi").innerHTML=d.rssi+" dBm";
+    document.getElementById("link").innerHTML=d.link+" (MB ghi: "+d.mbWrites+")";
 
     let sec=d.uptime;
     let hh=Math.floor(sec/3600);
@@ -570,7 +709,7 @@ void applyHeaterOutput()
 }
 
 //==================================================
-void Command_READ()
+void Command_READ(Print &out)
 {
   artisanReadCount++;
 
@@ -583,29 +722,21 @@ void Command_READ()
   // field 6 = PID Error
   // field 7 = Fan
   // field 8 = PID SV
+  //
+  // W2: ghép thành 1 chuỗi rồi gửi 1 lần (TCP gửi 1 gói thay vì 16 gói nhỏ).
+  //     Định dạng giữ y hệt bản USB cũ.
 
-  Serial.print(pid.iTerm, 1);             // field 1: I Term
-  Serial.print(",");
+  String r = "";
+  r += String(pid.iTerm, 1);               r += ",";   // field 1: I Term
+  r += String(temp.et, 1);                 r += ",";   // field 2: ET
+  r += String(temp.bt, 1);                 r += ",";   // field 3: BT
+  r += String(heater.power);               r += ",";   // field 4: Heater Power
+  r += String(pid.pTerm, 1);               r += ",";   // field 5: P Term
+  r += String(heater.target - temp.et, 1); r += ",";   // field 6: PID Error
+  r += String(fan.level);                  r += ",";   // field 7: Fan
+  r += String(heater.target);              r += "\r\n"; // field 8: PID SV
 
-  Serial.print(temp.et, 1);               // field 2: ET
-  Serial.print(",");
-
-  Serial.print(temp.bt, 1);               // field 3: BT
-  Serial.print(",");
-
-  Serial.print(heater.power, 1);           // field 4: Heater Power
-  Serial.print(",");
-
-  Serial.print(pid.pTerm, 1);              // field 5: P Term
-  Serial.print(",");
-
-  Serial.print(heater.target - temp.et, 1); // field 6: PID Error
-  Serial.print(",");
-
-  Serial.print(fan.level);                 // field 7: Fan
-  Serial.print(",");
-
-  Serial.println(heater.target, 1);        // field 8: PID SV
+  out.print(r);
 }
 //==================================================
 
@@ -812,22 +943,19 @@ void fanControl()
 
 //==================================================
 
-void processArtisan()
+//------------------------------------------
+// W2: xử lý 1 lệnh Artisan (nội dung giữ nguyên bản cũ),
+//     trả lời về đúng kênh đã gửi lệnh (out)
+//------------------------------------------
+void handleArtisanCommand(String msg, Print &out)
 {
-  if(Serial.available()<=0)
-    return;
-
-  String msg=Serial.readStringUntil('\n');
-
-  msg.trim();
-  if (msg.length() > 0)
-    lastArtisanCmd = millis();   // S3
+  lastArtisanCmd = millis();   // S3
 
   //---------------- READ
 
   if(msg=="READ")
   {
-    Command_READ();
+    Command_READ(out);
   }
 
   //---------------- CHAN
@@ -929,6 +1057,62 @@ void processArtisan()
 
 
 
+//------------------------------------------
+// W2: đọc lệnh từ USB và TCP
+//     - USB: giữ nguyên cách đọc cũ
+//     - TCP: đọc từng ký tự, không chặn loop
+//     - Có lệnh USB trong 5 s gần nhất -> bỏ qua lệnh TCP (ưu tiên USB)
+//------------------------------------------
+void processArtisan()
+{
+  //---------------- USB
+
+  if (Serial.available() > 0)
+  {
+    String msg = Serial.readStringUntil('\n');
+    msg.trim();
+
+    if (msg.length() > 0)
+    {
+      lastUsbCmd = millis();          // W1b
+      handleArtisanCommand(msg, Serial);
+    }
+  }
+
+  //---------------- TCP (WiFi)
+
+  if (tcpClient.connected())
+  {
+    while (tcpClient.available() > 0)
+    {
+      char c = tcpClient.read();
+
+      if (c == '\n')
+      {
+        String msg = tcpBuf;
+        tcpBuf = "";
+        msg.trim();
+
+        if (msg.length() > 0)
+        {
+          lastTcpCmd = millis();
+
+          bool usbActive = (millis() - lastUsbCmd < USB_PRIORITY_MS);
+          if (!usbActive)
+            handleArtisanCommand(msg, tcpClient);
+        }
+        break;                          // mỗi vòng loop xử lý 1 lệnh
+      }
+      else if (c != '\r')
+      {
+        tcpBuf += c;
+        if (tcpBuf.length() > 64)       // chống dữ liệu rác
+          tcpBuf = "";
+      }
+    }
+  }
+}
+
 //==================================================
 // Task prototypes
 //==================================================
@@ -945,6 +1129,50 @@ void taskOutputs();
 //------------------------------------------
 void taskNetwork()
 {
+    //------------------------------------------
+    // W1b/W2: kết nối lại WiFi
+    //  - Đang rang qua USB      -> không thử (ưu tiên mẻ rang)
+    //  - Đang rang qua WiFi     -> thử lại mỗi 5 s
+    //  - Còn lại                -> thử lại mỗi 30 s
+    //------------------------------------------
+    bool usbActive = (millis() - lastUsbCmd < USB_PRIORITY_MS);
+    bool roasting  = (roastState == PREHEAT || roastState == ROAST);
+    unsigned long retry = roasting ? 5000UL : 30000UL;
+
+    if (millis() - lastWifiCheck > retry)
+    {
+        lastWifiCheck = millis();
+        if (WiFi.status() != WL_CONNECTED && !(usbActive && roasting))
+            WiFi.reconnect();
+    }
+
+    //------------------------------------------
+    // W2: nhận kết nối TCP từ Artisan
+    //  Kết nối mới thay thế kết nối cũ (tránh kẹt khi kết nối cũ
+    //  đã chết mà ESP32 chưa biết, ví dụ sau khi rớt WiFi)
+    //------------------------------------------
+    if (tcpServer.hasClient())
+    {
+        if (tcpClient) tcpClient.stop();
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+        tcpClient = tcpServer.accept();
+#else
+        tcpClient = tcpServer.available();
+#endif
+        tcpClient.setNoDelay(true);   // gửi ngay, không gom gói
+        tcpBuf = "";
+        tcpConnects++;
+    }
+
+    if (tcpClient && !tcpClient.connected())
+        tcpClient.stop();
+
+    //------------------------------------------
+    // W3: Modbus TCP
+    //------------------------------------------
+    updateModbusRegs();
+    mb.task();
+
     server.handleClient();
 }
 
@@ -1009,13 +1237,15 @@ void setup()
   {
     //Serial.println("WiFi Config Failed!");
   }
+  WiFi.setAutoReconnect(false);  // W1b: firmware tự kết nối lại (taskNetwork)
   WiFi.begin(WIFI_SSID,WIFI_PASS);
+  WiFi.setSleep(false);          // W1: tắt tiết kiệm điện WiFi, giảm trễ
 
-  //Serial.print("Connecting to WiFi");
-  while(WiFi.status()!=WL_CONNECTED)
+  // W1: chờ WiFi tối đa 15 s; không có WiFi vẫn chạy tiếp (dùng USB)
+  unsigned long wifiStart = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - wifiStart < 15000)
   {
     delay(500);
-    //Serial.print(".");
   }
 
   //Serial.println();
@@ -1028,6 +1258,15 @@ void setup()
   server.on("/mode", handleMode);
 
   server.begin();
+  tcpServer.begin();             // W2: Artisan qua WiFi, cổng 8888
+  tcpServer.setNoDelay(true);
+
+  // W3: Modbus TCP, cổng 502
+  mb.server();
+  mb.addHreg(MB_ET, 0, MB_READ_N);
+  mb.addHreg(MB_W_HEAT, 0, MB_WRITE_N);
+  mb.onGetHreg(MB_ET, cbModbusRead, MB_READ_N);
+  mb.onSetHreg(MB_W_HEAT, cbModbusWrite, MB_WRITE_N);
   //Serial.println("Web server started");
 
   // LED onboard
