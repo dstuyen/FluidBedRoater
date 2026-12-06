@@ -36,7 +36,7 @@ Main features:
 
 | File | Content |
 |---|---|
-| `00.Readme.md` | this file – overview, safety, quick start, license |
+| `Readme.md` | this file – overview, safety, quick start, license |
 | [`01.Readme.Firmware.md`](01.Readme.Firmware.md) | firmware: structure, states, PID, communication (USB / Modbus), WiFi, Dashboard, safety interlocks, build, tests |
 | [`02.Readme.ArtisanSetting.md`](02.Readme.ArtisanSetting.md) | Artisan settings (USB and WiFi files), buttons, sliders, playback, alarms, roasting procedure, troubleshooting |
 | [`03.Readme.Mechanical.md`](03.Readme.Mechanical.md) | mechanical design: air path, parts list, dimensions, sensor positions, maintenance |
@@ -149,7 +149,7 @@ Tính năng chính:
 
 | File | Nội dung |
 |---|---|
-| `00.Readme.md` | file này – tổng quan, an toàn, hướng dẫn nhanh, giấy phép |
+| `Readme.md` | file này – tổng quan, an toàn, hướng dẫn nhanh, giấy phép |
 | [`01.Readme.Firmware.md`](01.Readme.Firmware.md) | firmware: cấu trúc, trạng thái, PID, giao tiếp (USB / Modbus), WiFi, Dashboard, khóa an toàn, biên dịch, kiểm tra |
 | [`02.Readme.ArtisanSetting.md`](02.Readme.ArtisanSetting.md) | cài đặt Artisan (file USB và WiFi), nút bấm, thanh trượt, playback, alarm, quy trình rang, xử lý sự cố |
 | [`03.Readme.Mechanical.md`](03.Readme.Mechanical.md) | cơ khí: đường gió, danh mục chi tiết, kích thước, vị trí cảm biến, bảo dưỡng |
